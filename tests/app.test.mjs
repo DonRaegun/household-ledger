@@ -2,7 +2,7 @@
 // 모든 문자·알림 예시는 가짜 값이다. 실제 카드번호, 이름, 가맹점을 넣지 않는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadApp } from './harness.mjs';
+import { loadApp, loadStore } from './harness.mjs';
 
 const app = loadApp();
 const parse = (text) => app.ctx.parseSms(text);
@@ -355,8 +355,114 @@ test('카테고리 자동 분류: 통신·보험은 고정비, 구독 서비스�
   assert.deepEqual(['SK텔레콤', '삼성화재', '테스트 월세', 'KT'].map(g), ['고정비', '고정비', '고정비', '고정비']);
   assert.deepEqual(['넷플릭스', '롯데시네마', '쿠팡', '스포티파이'].map(g), ['구독', '문화/여가', '쇼핑', '구독']);
   assert.equal(g('KTX 예매'), '기타');   // KT가 들어 있어도 철도 이름은 통신으로 보지 않는다
-  assert.equal(g('스타벅스'), '카페');
-  assert.deepEqual(['테스트떡방', '동네빵집'].map(g), ['식비', '식비']);
+  assert.equal(g('스타벅스'), '카페/간식');
+});
+
+test('카테고리 자동 분류: 겹치는 이름은 구체적인 규칙이 먼저', () => {
+  app.setItems([]);
+  const g = (m) => app.run(`guessCategory('${m}')`);
+  const cases = {
+    // 편의점은 이름에 마트가 있어도 식비, 대형마트·식품몰은 장보기
+    '이마트24 테스트점': '식비', 'GS25 테스트점': '식비', 'GS리테일': '식비', 'CU 테스트점': '식비',
+    '이마트 테스트점': '장보기', '홈플러스 테스트점': '장보기', '테스트동네마트': '장보기', '마켓컬리': '장보기',
+    '쿠팡프레시': '장보기', '쿠팡 로켓프레시': '장보기', '쿠팡': '쇼핑', '다이소 테스트점': '쇼핑',
+    '테스트스마트스토어': '기타',   // '스마트'의 마트는 마트가 아니다
+    // 빵집·떡집·디저트는 카페/간식, 식사 대용(떡볶이·토스트·샌드위치)은 식비
+    '파리바게뜨 테스트점': '카페/간식', '동네빵집': '카페/간식', '테스트떡방': '카페/간식', '테스트베이커리': '카페/간식',
+    '배스킨라빈스': '카페/간식', '설빙 테스트점': '카페/간식', '테스트도넛': '카페/간식', '테스트마카롱': '카페/간식',
+    '테스트떡볶이': '식비', '테스트토스트': '식비', '테스트샌드위치': '식비', '테스트떡갈비': '식비',
+    // 미용/관리, 피부과는 의료
+    '올리브영 테스트점': '미용/관리', '테스트미용실': '미용/관리', '테스트네일': '미용/관리', '테스트피부관리': '미용/관리',
+    '테스트피부과의원': '의료',
+    '메가박스 테스트점': '문화/여가',   // '메가'가 들어 있어도 카페가 아니다
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(cases).map((m) => [m, g(m)])), cases);
+});
+
+test('카테고리 자동 분류 우선순위: 이름 규칙 > 규칙에 없는 가게의 지난 내역(옛 이름은 새 이름으로) > 기타', () => {
+  const out = (memo, category, date = '2026-11-01') => ({ type: 'out', amount: 1000, memo, category, date });
+  app.setItems([
+    out('이마트 테스트점', '쇼핑'),            // 생활용품이라 한 번 쇼핑으로 고친 내역
+    out('테스트상점', '카페', '2026-10-01'),   // 옛 이름으로 남은 내역
+    out('테스트상점2', '식비', '2026-10-01'), out('테스트상점2', '미용/관리', '2026-11-02'),   // 가장 최근 것을 따른다
+    out('테스트상점3 3개월 할부', '교통'),     // 할부 표기는 떼고 같은 가게로 본다
+    { type: 'in', amount: 1000, memo: '테스트 급여', category: '용돈', date: '2026-11-01' },
+    { type: 'in', amount: 1000, memo: '테스트엄마', category: '용돈', date: '2026-11-01' },
+  ]);
+  const g = (m, t = 'out') => app.run(`guessCategory('${m}', '${t}')`);
+  assert.equal(g('이마트 테스트점'), '장보기');   // 규칙이 지난 내역보다 먼저
+  assert.equal(g('테스트상점'), '카페/간식');
+  assert.equal(g('테스트상점2'), '미용/관리');
+  assert.equal(g('테스트상점3'), '교통');
+  assert.equal(g('처음보는가게'), '기타');
+  assert.equal(g(''), '기타');
+  assert.equal(g('테스트 급여', 'in'), '급여');
+  assert.equal(g('테스트엄마', 'in'), '용돈');
+  assert.equal(g('테스트상점', 'in'), '기타');     // 수입·지출 내역은 서로 섞지 않는다
+});
+
+test('카테고리 구성: 묶음 5개·색은 그대로, 새 카테고리는 묶음 색을 같이 쓰고 아이콘은 모두 다르다', () => {
+  const c = app.ctx;
+  const groups = Array.from(app.run('GROUPS'));
+  assert.deepEqual(groups.map((g) => g.color), ['#f2a65a', '#5b9bf0', '#e585b5', '#4fbfae', '#8e99ad']);
+  const outs = Array.from(app.run('CATEGORIES.out'));
+  for (const cat of outs) assert.equal(groups.filter((g) => g.cats.includes(cat)).length, 1, cat);   // 모든 카테고리가 묶음 하나에만
+  assert.deepEqual(['카페', '카페/간식', '장보기', '식비'].map((x) => app.run(`groupOf('${x}')`)), Array(4).fill('먹고 마시기'));
+  assert.equal(app.run("groupOf('미용/관리')"), '쇼핑/여가');
+  assert.equal(app.run("color('장보기')"), app.run("color('식비')"));
+  assert.equal(app.run("color('미용/관리')"), app.run("color('쇼핑')"));
+  assert.equal(app.run("catName('카페')"), '카페/간식');
+  assert.equal(app.run("catIcon('카페')"), app.run("catIcon('카페/간식')"));
+  const icons = outs.map((x) => app.run(`ICONS['${x}']`));
+  assert.ok(icons.every(Boolean));
+  assert.equal(new Set(icons).size, icons.length);
+});
+
+test('통계: 옛 카페 내역도 카페/간식과 같은 묶음으로 월별·연별 합계에 들어간다', () => {
+  const list = [
+    { type: 'out', amount: 100, category: '카페', date: '2025-10-03' },
+    { type: 'out', amount: 200, category: '카페/간식', date: '2025-10-05' },
+    { type: 'out', amount: 300, category: '장보기', date: '2025-10-06' },
+    { type: 'out', amount: 400, category: '미용/관리', date: '2025-03-01' },
+    { type: 'out', amount: 50, category: '쇼핑', date: '2025-10-07' },
+  ];
+  const byGroup = (byCat) => {
+    const r = {};
+    for (const [cat, a] of Object.entries(byCat)) { const g = app.run(`groupOf('${cat}')`); r[g] = (r[g] || 0) + a; }
+    return r;
+  };
+  // 월: 2025-11을 볼 때 지난달(10월) 합계
+  assert.deepEqual(byGroup({ ...app.ctx.previousByCategory(list, new Date(2025, 10, 1), false) }), { '먹고 마시기': 600, '쇼핑/여가': 50 });
+  // 연: 2026년을 볼 때 지난해(2025) 합계 (올해가 진행 중이라 오늘 11/03까지만 센다)
+  assert.deepEqual(byGroup({ ...app.ctx.previousByCategory(list, new Date(2026, 0, 1), true) }), { '먹고 마시기': 600, '쇼핑/여가': 450 });
+});
+
+test('불러오기: 저장된 옛 카페 내역과 정산이 가리키는 카테고리를 새 이름으로 바꿔 저장한다', () => {
+  const saved = [
+    { id: 1, type: 'out', amount: 4500, category: '카페', memo: '테스트카페', date: '2026-11-01' },
+    { id: 2, type: 'in', amount: 3000, category: '정산', forCat: '카페', memo: '테스트', date: '2026-11-02' },
+    { id: 3, type: 'out', amount: 9000, category: '주거/통신', memo: '', date: '2026-11-02' },
+    { id: 4, type: 'out', amount: 7000, category: '장보기', memo: '', date: '2026-11-02' },
+  ];
+  const s = loadStore({ 'ledger.v1': JSON.stringify(saved) });
+  assert.deepEqual(Array.from(s.run('items'), (i) => [i.category, i.forCat]),
+    [['카페/간식', undefined], ['정산', '카페/간식'], ['고정비', undefined], ['장보기', undefined]]);
+  const stored = JSON.parse(s.store['ledger.v1']);   // 바꾼 것을 저장해 둔다
+  assert.deepEqual(stored.map((i) => i.category), ['카페/간식', '정산', '고정비', '장보기']);
+  assert.equal(stored[1].forCat, '카페/간식');
+});
+
+test('백업 복원: 옛 카페는 카페/간식으로, 새 카테고리는 그대로, 모르는 이름은 기타로', () => {
+  const s = loadStore();
+  const clean = (i) => s.run(`cleanItem(${JSON.stringify(i)}, 0)`);
+  const base = { id: 1, type: 'out', amount: 1000, date: '2026-11-01' };
+  assert.equal(clean({ ...base, category: '카페' }).category, '카페/간식');
+  assert.equal(clean({ ...base, category: '장보기' }).category, '장보기');
+  assert.equal(clean({ ...base, category: '미용/관리' }).category, '미용/관리');
+  assert.equal(clean({ ...base, category: '없는이름' }).category, '기타');
+  assert.equal(clean({ ...base, type: 'in', category: '정산', forCat: '카페' }).forCat, '카페/간식');
+  const fixed = s.run(`cleanFixed(${JSON.stringify({ id: 'f1', name: '테스트', amount: 5000, day: 3, since: '2026-01', category: '카페' })})`);
+  assert.equal(fixed.category, '카페/간식');
 });
 
 test('문자 나누기: 도착 시각 줄은 뒤따르는 ●로 시작하는 본문과 한 통으로 둔다', () => {

@@ -22,3 +22,13 @@ export function loadApp(items = []) {
   const run = (code) => vm.runInContext(code, ctx);
   return { ctx, run, setItems: (list) => { ctx.items = list; } };
 }
+
+// 저장소 코드(store.js)를 가짜 localStorage와 함께 불러온다. 저장된 값은 store에 문자열로 담긴다 (불러오기·백업 복원 시험용)
+export function loadStore(store = {}) {
+  const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  const ctx = vm.createContext({ console, Date: FixedDate, localStorage });
+  for (const f of ['core', 'store']) {
+    vm.runInContext(fs.readFileSync(path.join(root, 'js', `${f}.js`), 'utf8'), ctx, { filename: `js/${f}.js` });
+  }
+  return { ctx, store, run: (code) => vm.runInContext(code, ctx) };
+}

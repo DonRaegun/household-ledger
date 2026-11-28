@@ -61,6 +61,7 @@ function load() {
   let moved = false;
   for (const i of list) {   // 합친 카테고리 이름으로 옮긴다 (한 번 옮기면 저장해서 다음부터는 필요 없다)
     if (i && i.type === 'out' && CAT_RENAME[i.category]) { i.category = CAT_RENAME[i.category]; moved = true; }
+    if (i && CAT_RENAME[i.forCat]) { i.forCat = CAT_RENAME[i.forCat]; moved = true; }   // 정산이 가리키는 지출 카테고리도 (통계에서 이 이름으로 뺀다)
   }
   if (moved) persist(KEY, list);
   return list;
