@@ -15,12 +15,12 @@ class FixedDate extends Date {
 }
 
 export function loadApp(items = []) {
-  const ctx = vm.createContext({ console, Date: FixedDate, items });
+  const ctx = vm.createContext({ console, Date: FixedDate, items, settings: { fixed: [] } });   // settings: 고정지출 합치기가 쓴다
   for (const f of ['core', 'holidays', 'sms']) {
     vm.runInContext(fs.readFileSync(path.join(root, 'js', `${f}.js`), 'utf8'), ctx, { filename: `js/${f}.js` });
   }
   const run = (code) => vm.runInContext(code, ctx);
-  return { ctx, run, setItems: (list) => { ctx.items = list; } };
+  return { ctx, run, setItems: (list) => { ctx.items = list; }, setFixed: (fixed) => { ctx.settings = { fixed }; } };
 }
 
 // 저장소 코드(store.js)를 가짜 localStorage와 함께 불러온다. 저장된 값은 store에 문자열로 담긴다 (불러오기·백업 복원 시험용)

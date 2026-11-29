@@ -97,6 +97,7 @@ function cleanFixed(f) {
     category: f.sub ? '구독' : CATEGORIES.out.includes(catName(f.category)) ? catName(f.category) : '기타', pay: PAY[f.pay] ? f.pay : 'card', sub: !!f.sub,
   };
   if (MOODS[f.mood]) out.mood = f.mood;
+  if (typeof f.alias === 'string' && f.alias.trim()) out.alias = f.alias.trim().slice(0, 60);   // 알림에 찍히는 이름
   return out;
 }
 

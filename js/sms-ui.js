@@ -93,14 +93,17 @@ $('sms-add').onclick = () => {
   const addedIds = [];
   let removed = 0, lastDate = '';
   smsRows.forEach((r, n) => {
-    if (!r.include) return;
+    if (!r.include) {   // 고정지출이 먼저 넣은 내역과 같은 결제면 실제 결제로 맞춘다
+      if (r.status === 'dup' && r.dupOf && r.dupOf.fixedId && !r.dupOf.smsKey) mergeFixedSms(r.dupOf, r);
+      return;
+    }
     if (r.status === 'remove') { items = items.filter((i) => i !== r.target); removed++; return; }
     const id = Date.now() + n;
     addedIds.push(id);
     items.push(smsItem(r, id));
     lastDate = r.date;
   });
-  save();
+  save(); saveSettings();
   if (lastDate) { const d = parseDate(lastDate); cur = new Date(d.getFullYear(), d.getMonth(), 1); }
   // 추가한 것은 토스트로 알리고(삭제가 없었다면 되돌릴 수 있다), 취소로 지운 것은 문구에만 적는다
   if (addedIds.length) {

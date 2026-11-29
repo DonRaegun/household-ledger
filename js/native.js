@@ -29,17 +29,17 @@ function autoApplyPending() {
   const sure = smsRows.filter((r) => r.status === 'new' && !r.cancel && !r.review && (r.timeTrusted || r.bank) && r.merchant && r.amount > 0);
   const known = smsRows.filter((r) => r.status === 'dup' || r.status === 'again');   // 이미 가계부에 있거나 같은 결제가 한 번 더 온 알림
   if (!sure.length && !known.length) return;
-  // 고정지출이 먼저 넣은 내역과 합쳐지는 경우: 실제 결제 날짜·시각으로 맞추고 알림 표시를 달아, 이후 같은 결제 알림도 걸러지게 한다
+  // 고정지출이 먼저 넣은 내역과 합쳐지는 경우: 실제 결제로 맞춘다 (mergeFixedSms)
   for (const r of known) {
     const d = r.dupOf;
-    if (d && d.fixedId && !d.smsKey) { d.date = r.date; d.time = d.time || r.time; d.smsKey = smsKey(r); }
+    if (d && d.fixedId && !d.smsKey) mergeFixedSms(d, r);
   }
   const added = sure.map((r, n) => ({ ...smsItem(r, Date.now() + n), auto: true }));
   items.push(...added);
   // 넣은 것, 이미 있던 것, 같은 알림이 반복된 것만 대기 목록에서 지운다 (나머지는 확인 대기)
   const done = new Set([...sure, ...known].map(smsKey));
   pending = pending.filter((p) => { const e = parseSms(pendingText(p)); return !e || !done.has(smsKey(e)); });
-  save(); savePending();
+  save(); savePending(); saveSettings();   // 고정지출이 배운 알림 이름도 저장
   if (added.length) {
     // 토스트가 떠 있는 동안 이어서 들어온 것은 합쳐서 보여 주고, 되돌리기도 한꺼번에 지운다
     showToast('auto', added.map((i) => i.id), { title: (n) => `내역 ${n}건이 자동으로 추가됐어요`, undo: true, merge: true });

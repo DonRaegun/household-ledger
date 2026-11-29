@@ -350,6 +350,8 @@
   <form id="fform" method="dialog">
     <h2 id="fdlg-title">고정지출 추가</h2>
     <input id="fname" type="text" placeholder="이름 (예: 월세, 넷플릭스)" required autocomplete="off">
+    <input id="falias" type="text" placeholder="알림에 찍히는 이름 (선택, 예: 삼성화재)" maxlength="60" autocomplete="off" aria-describedby="falias-hint">
+    <p class="hint" id="falias-hint">비워 두면 처음 맞춰진 결제 알림에서 알아서 기억해요. 이름이 맞으면 날짜가 며칠 밀리거나 금액이 바뀌어도 같은 결제로 합쳐요.</p>
     <div class="money">
       <input id="famount" type="text" inputmode="numeric" placeholder="금액" required autocomplete="off">
       <span class="unit" aria-hidden="true">원</span>

@@ -137,6 +137,7 @@ function openFixed(f) {
   document.querySelectorAll('input[name=fkind]').forEach((r) => (r.checked = r.value === fKindOf));
   showFkindHint();
   $('fname').value = f ? f.name : '';
+  $('falias').value = f ? f.alias || '' : '';
   $('famount').value = f ? f.amount.toLocaleString('ko-KR') : '';
   $('famount').refreshRead();
   document.querySelector(`input[name=fpay][value=${f ? f.pay : settings.lastPay}]`).checked = true;
@@ -157,6 +158,7 @@ $('fform').addEventListener('submit', () => {
     day: Number($('fday').value),
     sub: fKind() === 'sub',
     mood: document.querySelector('input[name=fmood]:checked').value || undefined,
+    alias: $('falias').value.trim().slice(0, 60) || undefined,   // 비우면 다음 알림에서 다시 배운다
   };
   if (fEditing) Object.assign(fEditing, data);
   else settings.fixed.push({ id: 'f' + Date.now(), since: ym(new Date()), ...data });

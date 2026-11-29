@@ -172,13 +172,44 @@ const nearMoment = (a, b) => !!(a.time && b.time) && Math.abs(minuteOf(a.date, a
 const normName = (s) => String(s || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
 const sameName = (a, b) => { a = normName(a); b = normName(b); return a.length >= 2 && b.length >= 2 && (a.includes(b) || b.includes(a)); };
 const dayGap = (a, b) => Math.abs(Math.round((parseDate(a) - parseDate(b)) / 86400000));
-// 고정지출이 넣은 내역(시각과 알림 표시가 없다)이 이 알림과 같은 결제인지. 같은 날 같은 금액이면 같은 결제로 보고,
-// 하루 차이는 이름이 닮았을 때만 인정한다 (구독료와 우연히 같은 금액의 다른 결제를 합치지 않으려고)
-const fixedLike = (i, r) => !!i.fixedId && !i.smsKey && i.type === (r.type || 'out') && i.amount === r.amount &&
-  (i.date === r.date || (dayGap(i.date, r.date) <= 1 && sameName(i.memo, r.merchant)));
+// ---- 고정지출과 결제 알림 합치기 ----
+// 고정지출의 이름('보험비')과 알림에 찍히는 이름('삼성화재')은 보통 다르다. 그래서 고정지출마다 알림 이름(alias)을 둔다.
+// 직접 적거나, 날짜·금액이 정확히 맞아 한 번 합쳐질 때 배운다.
+const ALIAS_DAYS = 3;   // 알림 이름이 맞으면 주말·공휴일로 며칠 밀린 출금도 같은 결제로 본다
+const fixedOf = (id) => settings.fixed.find((f) => f.id === id);
+// 고정지출 f의 내역(이름 name, 날짜 date, 금액 amount)과 결제 x(날짜·금액, 가게 이름 xName)가 같은 결제인지.
+// 'exact': 같은 금액 + 같은 날(이름이 닮으면 하루 차이까지). 우연히 같은 금액의 다른 결제를 합치지 않으려고 하루 차이는 이름을 본다
+// 'alias': 알림 이름이 맞고 3일 이내. 통신비·공과금처럼 금액이 달마다 바뀌어도 같은 결제다
+function fixedPair(f, name, date, amount, x, xName) {
+  if (x.amount === amount && (x.date === date || (dayGap(x.date, date) <= 1 && sameName(xName, name)))) return 'exact';
+  if (f && f.alias && sameName(f.alias, xName) && dayGap(x.date, date) <= ALIAS_DAYS) return 'alias';
+  return null;
+}
+// 후보 중 정확히 맞는 것 > 이름이 맞고 금액도 같은 것 > 이름만 맞는 것 (같은 보험사에 보험이 둘이어도 금액으로 가린다)
+function bestPair(list, pair, amount) {
+  return list.find((i) => pair(i) === 'exact') || list.find((i) => pair(i) === 'alias' && i.amount === amount) ||
+    list.find((i) => pair(i) === 'alias') || null;
+}
+// 알림 r과 같은 결제인, 고정지출이 넣은 내역 (시각과 알림 표시가 없다)
+function fixedItemFor(r) {
+  const pair = (i) => fixedPair(fixedOf(i.fixedId), i.memo, i.date, i.amount, r, r.merchant);
+  return bestPair(items.filter((i) => i.fixedId && !i.smsKey && i.type === (r.type || 'out')), pair, r.amount);
+}
+// 고정지출 f(그달 날짜 date)와 같은 결제인, 알림으로 먼저 들어온 내역 (claimed: 이번에 이미 다른 고정지출과 합친 것)
+function smsItemForFixed(f, date, claimed) {
+  const pair = (i) => fixedPair(f, f.name, date, f.amount, i, stripInst(i.memo));
+  return bestPair(items.filter((i) => !i.fixedId && i.smsKey && i.type === 'out' && !claimed.has(i)), pair, f.amount);
+}
+const learnAlias = (f, name) => { if (f && !f.alias && normName(name).length >= 2) f.alias = String(name).slice(0, 60); };
+// 고정지출이 먼저 넣은 내역에 실제 결제 알림을 합친다: 실제 날짜·시각·금액으로 맞추고, 알림 표시를 달아 같은 알림이 다시 걸러지게 하고,
+// 알림 이름을 고정지출에 기억해 둔다 (부른 쪽에서 save(), saveSettings())
+function mergeFixedSms(d, r) {
+  d.date = r.date; d.time = d.time || r.time; d.smsKey = smsKey(r); d.amount = r.amount;
+  learnAlias(fixedOf(d.fixedId), r.merchant);
+}
 // 이미 가계부에 있는 같은 결제 (없으면 null)
 const dupOf = (r) => items.find((i) => i.smsKey === smsKey(r) ||
-  (i.type === (r.type || 'out') && i.amount === r.amount && nearMoment(i, r))) || items.find((i) => fixedLike(i, r)) || null;
+  (i.type === (r.type || 'out') && i.amount === r.amount && nearMoment(i, r))) || fixedItemFor(r);
 const isDup = (r) => !!dupOf(r);
 // 알림에서 만든 내역의 모양: 입출금은 계좌이체(수입이면 수입), 카드 결제는 카드 지출
 const smsItem = (r, id) => ({

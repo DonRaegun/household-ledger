@@ -171,6 +171,62 @@ test('고정지출: 이미 알림과 합쳐진 내역(smsKey 있음)은 고정�
   assert.equal(analyze(bank(1, '넷플릭스'), [linked])[0].split(':')[0], 'dup');     // 같은 시각이면 시각 기준으로 중복
 });
 
+// 고정지출 이름('보험비')과 알림 이름('삼성화재')이 다른 경우: 알림 이름(alias)으로 알아본다
+const bill = (day, merchant, amount) => `[알림 2026-11-0${day} 09:10]\n[출금] ${merchant} ${amount.toLocaleString('ko-KR')}원 11/0${day} 09:10`;
+const insItem = (extra) => ({ id: 3, type: 'out', amount: 50000, category: '고정비', pay: 'transfer', date: '2026-11-01', memo: '보험비', fixedId: 'f2', ...extra });
+const status = (text, list) => analyze(text, list)[0].split(':')[0];
+test('고정지출 알림 이름: 이름이 맞으면 3일 안의 밀린 출금과 바뀐 금액도 같은 결제', () => {
+  app.setFixed([{ id: 'f2', name: '보험비', amount: 50000, alias: '삼성화재' }]);
+  assert.equal(status(bill(3, '삼성화재해상', 52000), [insItem()]), 'dup');      // 이틀 밀리고 금액도 다르다
+  assert.equal(status(bill(4, '삼성화재', 50000), [insItem()]), 'dup');          // 3일 차이까지
+  assert.equal(status(bill(5, '삼성화재', 50000), [insItem()]), 'new');          // 4일은 다른 결제
+  assert.equal(status(bill(3, '현대해상', 52000), [insItem()]), 'new');          // 이름이 다르면 그대로
+  app.setFixed([{ id: 'f2', name: '보험비', amount: 50000 }]);                     // 이름을 모르면 예전 기준(같은 날 같은 금액)
+  assert.equal(status(bill(3, '삼성화재', 52000), [insItem()]), 'new');
+  assert.equal(status(bill(1, '삼성화재', 50000), [insItem()]), 'dup');
+  app.setFixed([]);
+});
+test('고정지출 알림 이름: 같은 보험사 보험이 둘이면 금액이 같은 쪽과 합친다', () => {
+  app.setFixed([{ id: 'f2', name: '보험A', amount: 30000, alias: '삼성생명' }, { id: 'f3', name: '보험B', amount: 50000, alias: '삼성생명' }]);
+  const a = insItem({ id: 3, amount: 30000, memo: '보험A' }), b = insItem({ id: 4, amount: 50000, memo: '보험B', fixedId: 'f3' });
+  app.setItems([a, b]);
+  app.ctx.analyzeSms(bill(3, '삼성생명', 50000));
+  assert.equal(app.run('smsRows[0].dupOf.id'), 4);
+  app.setFixed([]);
+});
+test('고정지출 알림 이름: 합칠 때 실제 날짜·금액으로 맞추고, 이름을 모르면 배운다', () => {
+  const f = { id: 'f2', name: '보험비', amount: 50000 };
+  app.setFixed([f]);
+  const d = insItem();
+  app.setItems([d]);
+  app.ctx.analyzeSms(bill(1, '삼성화재', 50000));
+  app.run('mergeFixedSms(smsRows[0].dupOf, smsRows[0])');
+  assert.deepEqual([d.date, d.time, d.amount, !!d.smsKey, f.alias], ['2026-11-01', '09:10', 50000, true, '삼성화재']);
+  app.setItems([insItem({ id: 5 })]);   // 다음 출금: 이틀 밀리고 금액이 바뀌어도 배운 이름으로 알아본다
+  app.ctx.analyzeSms(bill(3, '삼성화재', 51200));
+  app.run('mergeFixedSms(smsRows[0].dupOf, smsRows[0])');
+  const e = app.run('items[0]');
+  assert.deepEqual([e.date, e.amount, f.alias], ['2026-11-03', 51200, '삼성화재']);   // 이미 아는 이름은 바꾸지 않는다
+  app.setFixed([]);
+});
+test('고정지출 알림 이름: 알림이 먼저 들어온 경우에도 같은 기준으로 찾는다', () => {
+  const sms = (extra) => ({ id: 9, type: 'out', amount: 52000, category: '고정비', pay: 'transfer', date: '2026-11-03', memo: '삼성화재해상', smsKey: 'k', ...extra });
+  const find = (f, list, claimed = []) => { app.setItems(list); const r = app.ctx.smsItemForFixed(f, '2026-11-01', new Set(claimed)); return r && r.id; };
+  const f = { id: 'f2', name: '보험비', amount: 50000, alias: '삼성화재' };
+  assert.equal(find(f, [sms()]), 9);
+  assert.equal(find({ ...f, alias: undefined }, [sms()]), null);                               // 이름을 모르면 금액·날짜가 맞아야
+  assert.equal(find({ ...f, alias: undefined }, [sms({ amount: 50000, date: '2026-11-01' })]), 9);
+  assert.equal(find(f, [sms({ fixedId: 'f9' })]), null);                                        // 이미 다른 고정지출과 합친 알림은 아니다
+  const s = sms(); assert.equal(find(f, [s], [s]), null);                                       // 이번에 이미 쓴 알림도 아니다
+});
+test('고정지출 알림 이름: 백업 복원 때 앞뒤 공백을 떼고, 비어 있으면 버린다', () => {
+  const st = loadStore();
+  const clean = (alias) => st.run(`cleanFixed(${JSON.stringify({ id: 'f1', name: '보험비', amount: 5000, day: 3, since: '2026-01', category: '고정비', alias })})`).alias;
+  assert.equal(clean('  삼성화재 '), '삼성화재');
+  assert.equal(clean('   '), undefined);
+  assert.equal(clean(undefined), undefined);
+});
+
 // ---- 공휴일 ----
 const holiday = (d) => app.run(`holidayName('${d}')`);
 test('공휴일: 고정 날짜', () => {
