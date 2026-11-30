@@ -267,6 +267,15 @@ test('카테고리 자동 분류: 공과금 출금(전기·가스·수도·난�
   app.setItems([]);
   for (const n of ['한국전력공사', '한전', '테스트도시가스', '상수도사업본부', '테스트지역난방공사', '아파트관리비']) assert.equal(app.ctx.guessCategory(n), '고정비', n);
 });
+test('카테고리 자동 분류: 의원 없이 진료과 이름만 찍혀도 의료 (피부과는 미용이 아니다)', () => {
+  app.setItems([]);
+  for (const n of ['연세피부과', '강남피부과의원', '밝은안과', '바른내과', '튼튼정형외과', '맑은이비인후과', '우리소아청소년과', '하늘산부인과',
+    '테스트비뇨의학과', '테스트정신건강의학과', '테스트보건소', '테스트검진센터']) assert.equal(app.ctx.guessCategory(n), '의료', n);
+  assert.equal(app.ctx.guessCategory('미소피부클리닉'), '미용/관리');   // 피부관리실도 쓰는 이름
+  assert.equal(app.ctx.guessCategory('테스트피부관리'), '미용/관리');
+  assert.equal(app.ctx.guessCategory('테스트청과'), '장보기');          // '○○과'로 끝나도 의료가 아니다
+  assert.equal(app.ctx.guessCategory('테스트제과'), '기타');
+});
 test('고정지출 알림 이름: 백업 복원 때 앞뒤 공백을 떼고, 비어 있으면 버린다', () => {
   const st = loadStore();
   const clean = (alias) => st.run(`cleanFixed(${JSON.stringify({ id: 'f1', name: '보험비', amount: 5000, day: 3, since: '2026-01', category: '고정비', alias })})`).alias;
