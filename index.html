@@ -322,17 +322,16 @@
     <b id="h-title"></b>
     <button type="button" id="h-next" aria-label="다음 달">›</button>
   </div>
+  <div class="h-tools">
+    <input id="h-q" type="search" placeholder="가맹점, 카테고리, 금액으로 찾기" autocomplete="off" aria-label="내역 검색">
+    <div class="toggle" id="h-scope" role="group" aria-label="찾는 기간">
+      <button type="button" data-all="0" class="active">이 달</button>
+      <button type="button" data-all="1">전체</button>
+    </div>
+  </div>
+  <div class="chips" id="h-chips" role="group" aria-label="카테고리로 거르기"></div>
   <p class="hint" id="h-sum"></p>
   <ul id="h-list"></ul>
-</dialog>
-
-<dialog id="qdlg" tabindex="-1">
-  <div class="q-head">
-    <input id="q" type="search" placeholder="가맹점, 카테고리, 금액으로 검색" autocomplete="off" aria-label="내역 검색">
-    <button type="button" id="q-close">닫기</button>
-  </div>
-  <p class="hint" id="q-sum"></p>
-  <ul id="q-list"></ul>
 </dialog>
 
 <dialog id="mdlg" tabindex="-1">

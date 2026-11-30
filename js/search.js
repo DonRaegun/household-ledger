@@ -1,38 +1,18 @@
-// 내역 검색 창: 전체 기간에서 찾는다 (찾는 규칙은 core.js의 searchItems)
-const SEARCH_MAX = 300;   // 한 번에 보여 줄 최대 건수
-
-function searchDay(date) {
-  const li = document.createElement('li');
-  li.className = 'day';
-  const label = document.createElement('span');
-  // 올해가 아니면 연도를 붙여서 어느 해의 내역인지 알 수 있게 한다
-  label.textContent = (date.slice(0, 4) === String(new Date().getFullYear()) ? '' : `${date.slice(0, 4)}년 `) + dayLabel(date);
-  li.appendChild(label);
-  return li;
-}
-
-function renderSearch() {
-  const q = $('q').value;
-  const found = searchItems(items, q);
-  const sum = (t) => found.filter((i) => i.type === t).reduce((s, i) => s + i.amount, 0);
-  const out = sum('out'), inc = sum('in');
-  $('q-sum').textContent = !q.trim() ? '가맹점, 카테고리, 금액, 날짜(예: 2026-11)로 전체 기간에서 찾아요.'
-    : !found.length ? '찾는 내역이 없어요.'
-    : `${found.length}건 · 지출 ${won(out)}${inc ? ` · 수입 ${won(inc)}` : ''}${found.length > SEARCH_MAX ? ` (최근 ${SEARCH_MAX}건만 보여요)` : ''}`;
-  const list = $('q-list');
-  list.innerHTML = '';
-  let last = '';
-  for (const i of found.slice(0, SEARCH_MAX)) {
-    if (i.date !== last) { last = i.date; list.appendChild(searchDay(i.date)); }
-    list.appendChild(itemEl(i));   // 눌러서 수정·삭제하면 저장 뒤 render()가 이 목록도 다시 그린다
-  }
-}
-
-$('search-open').onclick = () => {
-  $('q').value = '';
-  renderSearch();
-  $('qdlg').showModal();
-  setTimeout(() => $('q').focus(), 60);
-};
-$('q').addEventListener('input', renderSearch);
-$('q-close').onclick = () => $('qdlg').close();
+// 내역 보기 화면의 찾기: 검색어, 기간(이 달·전체), 카테고리 칩. 목록 그리기는 render.js의 renderHistory, 찾는 규칙은 core.js의 searchItems
+const histRedraw = () => { renderHistory(); $('h-list').scrollTop = 0; };
+$('search-open').onclick = () => openHistory({ focus: true });   // 내역 탭의 돋보기: 같은 화면을 검색 칸에 커서를 두고 연다
+$('h-q').addEventListener('input', () => { hist.q = $('h-q').value; histRedraw(); });
+$('h-scope').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-all]');
+  if (b) { hist.all = b.dataset.all === '1'; histRedraw(); }
+});
+$('h-chips').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-chip]');
+  if (!b) return;
+  if (b.dataset.chip === 'mood') hist.mood = null;   // 통계에서 연 소비 평가 칩: 누르면 풀린다
+  else hist.cat = b.dataset.chip || null;
+  histRedraw();
+});
+$('h-sum').addEventListener('click', (e) => {   // 이 달에 찾는 내역이 없을 때의 '전체 기간에서 찾기'
+  if (e.target.closest('#h-all-go')) { hist.all = true; histRedraw(); }
+});

@@ -73,8 +73,7 @@ function render() {
   } else {
     renderSettings();
   }
-  if ($('hdlg').open) renderHistory();   // 이전 내역 창이 열려 있는 동안 내역을 고치면 같이 갱신한다
-  if ($('qdlg').open) renderSearch();   // 검색 창이 열려 있는 동안 내역을 고치면 결과도 같이 갱신한다
+  if ($('hdlg').open) renderHistory();   // 내역 보기 화면이 열려 있는 동안 내역을 고치면 같이 갱신한다 (검색 결과도)
 }
 
 // 내역 탭 위쪽: 고정지출 확인 배너와 카드 출금 예정
@@ -156,11 +155,12 @@ $('backup-tip').addEventListener('click', (e) => {
 });
 
 // 날짜 머리글: 왼쪽에 날짜(공휴일 이름), 오른쪽에 그날 지출 합계
-function dayHead(date, month) {
+function dayHead(date, month, withYear = false) {
   const li = document.createElement('li');
   li.className = 'day';
   const label = document.createElement('span');
-  label.textContent = dayLabel(date);
+  // 전체 기간에서 찾을 때는 올해가 아닌 날짜에 연도를 붙여서 어느 해의 내역인지 알 수 있게 한다
+  label.textContent = (withYear && date.slice(0, 4) !== String(new Date().getFullYear()) ? `${date.slice(0, 4)}년 ` : '') + dayLabel(date);
   li.appendChild(label);
   // 그날의 지출(-)과 수입(+)을 둘 다 보여 준다. 수입만 있는 날도 비지 않는다
   const sumOf = (t) => month.reduce((s, i) => (i.date === date && i.type === t ? s + i.amount : s), 0);
@@ -200,63 +200,85 @@ function renderList(month) {
   $('empty').hidden = month.length > 0;
 }
 
-// 이전 내역 창: 보고 있는 그 달의 내역 전체를 날짜별로 보여 준다
-let histMode = null;   // null: 이전 내역(그 달 전체), { mood }: 통계에서 연 소비 평가별 지출 목록, { cat }: 통계에서 연 작은 카테고리 지출 목록
-function openHistory(mode) {
-  histMode = mode;
+// 내역 보기 화면: 보고 있는 달(통계 연별에서 열면 그 해)이나 전체 기간의 내역을 날짜별로 보여 주고, 검색어·카테고리 칩으로 거른다.
+// 들어오는 길: '이전 내역 보기'(그 달 전체), 내역 탭의 돋보기(검색 칸에 커서), 통계의 작은 카테고리·소비 평가 줄(그 칩이 켜진 채)
+const SEARCH_MAX = 300;   // 전체 기간에서 찾을 때 한 번에 보여 줄 최대 건수
+let hist = { from: 'list', q: '', all: false, cat: null, mood: null };
+function openHistory(opt = {}) {
+  hist = { from: opt.cat || opt.mood ? 'stats' : 'list', q: '', all: false, cat: opt.cat || null, mood: opt.mood || null };
+  $('h-q').value = '';
   renderHistory();
   $('hdlg').showModal();
   $('h-list').scrollTop = 0;
+  if (opt.focus) setTimeout(() => $('h-q').focus(), 60);
 }
 function renderHistory() {
-  const yearView = !!histMode && tab === 'stats' && statsMode === 'year';
+  const yearView = hist.from === 'stats' && statsMode === 'year';
   const col = (label, text, cls = '') => `<div class="${cls}"><small>${label}</small><b>${text}</b></div>`;
-  $('h-close').innerHTML = `<i aria-hidden="true">‹</i> ${histMode ? '통계' : '내역'}`;
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  $('h-close').innerHTML = `<i aria-hidden="true">‹</i> ${hist.from === 'stats' ? '통계' : '내역'}`;
+  // 기간: 이 달(또는 그 해) / 전체. 전체에서는 달 화살표를 숨긴다
+  const prefix = yearView ? cur.getFullYear() + '-' : ym(cur);
+  const period = yearView ? `${cur.getFullYear()}년` : `${cur.getFullYear()}년 ${cur.getMonth() + 1}월`;
+  $('h-title').textContent = hist.all ? '전체 기간' : period;
+  $('h-prev').style.visibility = $('h-next').style.visibility = hist.all ? 'hidden' : '';
+  document.querySelectorAll('#h-scope button').forEach((b) => {
+    b.classList.toggle('active', (b.dataset.all === '1') === hist.all);
+    if (b.dataset.all === '0') b.textContent = yearView ? '그 해' : '이 달';
+  });
+  // 거르는 순서: 기간 → 검색어 → 소비 평가(통계에서 연 경우) → 카테고리 칩
+  const inPeriod = hist.all ? items : items.filter((i) => i.date.startsWith(prefix));
+  const q = hist.q.trim();
+  const found = q ? searchItems(inPeriod, q) : [...inPeriod].sort(byNewest);
+  const { mood, cat } = hist;
+  const byMood = mood ? found.filter((i) => i.type === 'out' && (mood === 'none' ? !MOODS[i.mood] : i.mood === mood)) : found;
+  const catOf = (i) => (i.type === 'in' ? '수입' : catName(i.category));   // 칩: 지출은 카테고리별, 수입은 하나로
+  const shown = cat ? byMood.filter((i) => catOf(i) === cat) : byMood;
+  // 칩: 지금 결과에 있는 카테고리를 많이 쓴 순서로 (고른 칩은 결과가 없어도 남긴다). 통계에서 연 소비 평가는 맨 앞에 풀 수 있는 칩으로
+  const amt = {};
+  byMood.forEach((i) => { amt[catOf(i)] = (amt[catOf(i)] || 0) + i.amount; });
+  if (cat && !amt[cat]) amt[cat] = 0;
+  const cats = Object.keys(amt).filter((c) => c !== '수입').sort((a, b) => amt[b] - amt[a]).concat('수입' in amt ? ['수입'] : []);
+  const moodLabel = mood ? (mood === 'none' ? '평가 안 함' : MOODS[mood]) : '';
+  $('h-chips').innerHTML = (mood ? `<button type="button" class="on" data-chip="mood" aria-label="${moodLabel} 거르기 풀기">${moodLabel} ✕</button>` : '') +
+    `<button type="button" data-chip=""${cat ? '' : ' class="on"'}>전체</button>` +
+    cats.map((c) => `<button type="button" data-chip="${esc(c)}"${c === cat ? ' class="on"' : ''}>${esc(c)}</button>`).join('');
+  // 요약: 거른 것이 없으면 예전처럼 정산을 뺀 지출·수입·합계, 걸렀으면 그 결과의 지출·수입 합
+  const filtered = q || mood || cat;
+  const where = hist.all ? '전체 기간' : yearView ? '이 해' : '이 달';
+  if (!shown.length) {
+    $('h-sum').innerHTML = (filtered ? `${where}에는 찾는 내역이 없어요.` : `${where}에는 내역이 없어요.`) +
+      (q && !hist.all ? '<button type="button" id="h-all-go" class="h-all-go">전체 기간에서 찾기 ›</button>' : '');
+  } else if (!filtered) {
+    const tt = totalsOf(shown);
+    $('h-sum').innerHTML = `<span class="hs-n">${shown.length}건</span><div class="hs-cols">${col('지출', won(tt.netOut), 'o')}${tt.netIn ? col('수입', won(tt.netIn), 'i') : ''}${tt.inc ? col('합계', won(tt.bal)) : ''}</div>${tt.settle ? `<span class="hs-note">정산 ${won(tt.settle)}을 지출에서 뺐어요</span>` : ''}`;
+  } else {
+    const sum = (t) => shown.reduce((s, i) => (i.type === t ? s + i.amount : s), 0);
+    const out = sum('out'), inc = sum('in');
+    // 이 카테고리로 정한 정산(더치페이로 돌려받은 돈)이 있으면 알린다. 통계의 실지출 보기는 그만큼 뺀 값이라 합계와 다를 수 있다
+    const settle = cat && cat !== '수입' ? inPeriod.filter((i) => i.type === 'in' && i.category === '정산' && i.forCat === cat).reduce((s, i) => s + i.amount, 0) : 0;
+    const label = [q && `‘${esc(q)}’`, moodLabel && `${moodLabel} 지출`, cat && esc(cat), `${shown.length}건`].filter(Boolean).join(' · ');
+    $('h-sum').innerHTML = `<span class="hs-n">${label}${shown.length > SEARCH_MAX ? ` (최근 ${SEARCH_MAX}건만 보여요)` : ''}</span><div class="hs-cols">${out ? col('지출', won(out), 'o') : ''}${inc ? col('수입', won(inc), 'i') : ''}</div>` +
+      (settle ? `<span class="hs-note">정산으로 ${won(settle)}을 돌려받았어요 (합계에서 빼지 않았어요)</span>` : '');
+  }
   const list = $('h-list');
   list.innerHTML = '';
-  let shown;
-  if (histMode) {   // 통계에서 소비 평가 줄이나 작은 카테고리를 눌러 연 목록: 그 기간(월별은 그 달, 연별은 그 해)의 그 지출만
-    const prefix = yearView ? cur.getFullYear() + '-' : ym(cur);
-    const { mood, cat } = histMode;
-    const pick = cat ? (i) => catName(i.category) === cat : mood === 'none' ? (i) => !MOODS[i.mood] : (i) => i.mood === mood;
-    const base = items.filter((i) => i.type === 'out' && i.date.startsWith(prefix)).filter(pick).sort(byNewest);
-    const label = cat ? `${cat} 지출` : mood === 'none' ? '평가하지 않은 지출' : `${MOODS[mood]} 지출`;
-    const sum = base.reduce((s, i) => s + i.amount, 0);
-    // 이 카테고리로 정한 정산(더치페이로 돌려받은 돈)이 있으면 알린다. 통계의 실지출 보기는 그만큼 뺀 값이라 합계와 다를 수 있다
-    const settle = cat ? items.filter((i) => i.type === 'in' && i.category === '정산' && i.forCat === cat && i.date.startsWith(prefix)).reduce((s, i) => s + i.amount, 0) : 0;
-    $('h-title').textContent = yearView ? `${cur.getFullYear()}년` : `${cur.getFullYear()}년 ${cur.getMonth() + 1}월`;
-    $('h-sum').innerHTML = base.length
-      ? `<span class="hs-n">${label} · ${base.length}건</span><div class="hs-cols">${col('합계', won(sum), mood === 'regret' ? 'o' : '')}</div>${settle ? `<span class="hs-note">정산으로 ${won(settle)}을 돌려받았어요 (합계에서 빼지 않았어요)</span>` : ''}`
-      : `${label}이 없어요.`;
-    shown = base;
-  } else {
-    const month = items.filter((i) => i.date.startsWith(ym(cur))).sort(byNewest);
-    const tt = totalsOf(month);
-    const out = tt.netOut;
-    $('h-title').textContent = `${cur.getFullYear()}년 ${cur.getMonth() + 1}월`;
-    const inc = tt.netIn;
-    // 지출은 늘, 수입이 있는 달에는 수입과 합계도 같이 보여 준다
-    $('h-sum').innerHTML = month.length
-      ? `<span class="hs-n">${month.length}건</span><div class="hs-cols">${col('지출', won(out), 'o')}${inc ? col('수입', won(inc), 'i') : ''}${tt.inc ? col('합계', won(tt.bal)) : ''}</div>${tt.settle ? `<span class="hs-note">정산 ${won(tt.settle)}을 지출에서 뺐어요</span>` : ''}`
-      : '이 달에는 내역이 없어요.';
-    shown = month;
-  }
+  const rows = shown.slice(0, SEARCH_MAX);
   let last = '';
-  for (const i of shown) {
-    if (i.date !== last) { last = i.date; list.appendChild(dayHead(i.date, shown)); }
+  for (const i of rows) {
+    if (i.date !== last) { last = i.date; list.appendChild(dayHead(i.date, rows, hist.all)); }
     list.appendChild(itemEl(i));   // 눌러서 수정·삭제하면 저장 뒤 render()가 이 목록도 다시 그린다
   }
 }
-$('hist-open').onclick = () => openHistory(null);
+$('hist-open').onclick = () => openHistory();
 $('h-close').onclick = () => $('hdlg').close();
-$('hdlg').addEventListener('close', () => { histMode = null; });
 // 통계의 소비 평가 줄(필수·선택·후회·미분류)을 누르면 그 평가의 지출 목록이 페이지로 열린다
 $('mood-stats').addEventListener('click', (e) => {
   const li = e.target.closest('li[data-key]');
   if (li) openHistory({ mood: li.dataset.key });
 });
-// 페이지 안에서 달 넘기기: 화살표나 좌우로 밀기 (달이 바뀌면 뒤의 내역 화면도 같은 달이 된다)
-const histMove = (step) => { move(step); playIn($('h-list'), step > 0 ? 'from-right' : 'from-left'); };
+// 페이지 안에서 달 넘기기: 화살표나 좌우로 밀기 (달이 바뀌면 뒤의 내역 화면도 같은 달이 된다). 전체 기간에서는 넘기지 않는다
+const histMove = (step) => { if (hist.all) return; move(step); playIn($('h-list'), step > 0 ? 'from-right' : 'from-left'); };
 $('h-prev').onclick = () => histMove(-1);
 $('h-next').onclick = () => histMove(1);
 {
