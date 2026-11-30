@@ -274,7 +274,7 @@ li.item.fresh { animation: fresh 3.6s ease-out; }
 .sms-edit input { flex: 1.4; }
 .sms-edit select { flex: 1; }
 .sms-name { margin-top: 6px; font-size: 14px; }
-.chip.st-new { background: var(--tint-pri); color: var(--primary); }
+.chip.st-new, .chip.st-fixed { background: var(--tint-pri); color: var(--primary); }
 .chip.st-remove { background: var(--tint-out); color: var(--out); }
 .panel .row { margin-top: 4px; }
 .panel .row button { background: var(--bg); }

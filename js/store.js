@@ -98,6 +98,7 @@ function cleanFixed(f) {
   };
   if (MOODS[f.mood]) out.mood = f.mood;
   if (typeof f.alias === 'string' && f.alias.trim()) out.alias = f.alias.trim().slice(0, 60);   // 알림에 찍히는 이름
+  if (f.alert === true) out.alert = true;   // 결제 알림이 와요: 내역을 넣지 않고 들어온 알림을 표시만 한다
   return out;
 }
 

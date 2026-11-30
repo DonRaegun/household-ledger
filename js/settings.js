@@ -94,7 +94,7 @@ function fillFixedList(list, rows) {
     li.querySelector('.ico').innerHTML = catIcon(f.category);
     li.querySelector('.ico').style.setProperty('--c', color(f.category));
     li.querySelector('.cat span').textContent = f.name;
-    li.querySelector('.memo').textContent = [`매달 ${f.day}일`, f.category, PAY[f.pay], MOODS[f.mood]].filter(Boolean).join(' · ');
+    li.querySelector('.memo').textContent = [`매달 ${f.day}일`, f.category, PAY[f.pay], MOODS[f.mood], f.alert && '알림으로 기록'].filter(Boolean).join(' · ');
     li.querySelector('.amt').textContent = won(f.amount);
     li.onclick = () => openFixed(f);
     list.appendChild(li);
@@ -144,6 +144,7 @@ function openFixed(f) {
   setFday(f ? f.day : new Date().getDate());
   const fm = f ? f.mood || '' : 'need';   // 새 고정지출은 '필수'가 기본
   document.querySelectorAll('input[name=fmood]').forEach((r) => (r.checked = r.value === fm));
+  $('falert').checked = f ? !!f.alert : !!NP;   // 새 고정지출: 결제 알림을 읽는 안드로이드 앱이면 켠 채로 시작
   openWithFocus($('fdlg'), f ? null : $('fname'));
 }
 $('fixed-add').onclick = () => openFixed();
@@ -159,6 +160,7 @@ $('fform').addEventListener('submit', () => {
     sub: fKind() === 'sub',
     mood: document.querySelector('input[name=fmood]:checked').value || undefined,
     alias: $('falias').value.trim().slice(0, 60) || undefined,   // 비우면 다음 알림에서 다시 배운다
+    alert: $('falert').checked || undefined,   // 결제 알림이 와요: 내역을 넣지 않고 알림을 표시만 한다
   };
   if (fEditing) Object.assign(fEditing, data);
   else settings.fixed.push({ id: 'f' + Date.now(), since: ym(new Date()), ...data });

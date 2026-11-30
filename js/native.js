@@ -27,7 +27,8 @@ function autoApplyPending() {
   if (!NP || !settings.autoApply || !pending.length || $('sdlg').open) return;   // 확인 창을 보는 중에는 건드리지 않는다
   analyzeSms(pending.map(pendingText).join('\n'));
   const sure = smsRows.filter((r) => r.status === 'new' && !r.cancel && !r.review && (r.timeTrusted || r.bank) && r.merchant && r.amount > 0);
-  const known = smsRows.filter((r) => r.status === 'dup' || r.status === 'again');   // 이미 가계부에 있거나 같은 결제가 한 번 더 온 알림
+  // 이미 가계부에 있거나 같은 결제가 한 번 더 온 알림. 금액이 다른 고정지출 짝('fixed')은 넣지 않고 확인 대기로 남긴다
+  const known = smsRows.filter((r) => r.status === 'dup' || r.status === 'again');
   if (!sure.length && !known.length) return;
   // 고정지출이 먼저 넣은 내역과 합쳐지는 경우: 실제 결제로 맞춘다 (mergeFixedSms)
   for (const r of known) {

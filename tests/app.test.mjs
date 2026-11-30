@@ -157,11 +157,35 @@ test('취소: 원결제가 없으면 missing', () => {
 // ---- 고정지출과의 중복 ----
 const fixedItem = (extra) => ({ id: 2, type: 'out', amount: 4900, category: '문화/여가', pay: 'card', date: '2026-11-01', memo: '넷플릭스', fixedId: 'f1', ...extra });
 const bank = (day, merchant) => `[알림 2026-11-0${day} 09:10]\n[출금] ${merchant} 4,900원 11/0${day} 09:10`;
-test('고정지출: 같은 날 같은 금액이면 이름이 달라도 같은 결제', () => {
-  assert.equal(analyze(bank(1, 'NETFLIX.COM'), [fixedItem()])[0].split(':')[0], 'dup');
+test('고정지출: 같은 날 같은 금액이어도 처음 보는 이름이면 합칠지 묻는다', () => {
+  assert.equal(analyze(bank(1, '테스트상점'), [fixedItem()])[0].split(':')[0], 'fixed');
+  assert.equal(analyze(bank(1, '넷플릭스코리아'), [fixedItem()])[0].split(':')[0], 'dup');   // 이름이 닮으면 묻지 않는다
+});
+test('고정지출: 구독 서비스의 한글·영문 이름은 같은 이름으로 본다', () => {
+  const same = app.run('sameName');
+  assert.equal(same('넷플릭스', 'NETFLIX.COM'), true);
+  assert.equal(same('스포티파이', 'Spotify'), true);
+  assert.equal(same('디즈니플러스', 'DISNEYPLUS'), true);
+  assert.equal(same('유튜브 프리미엄', 'GOOGLE*YOUTUBE'), true);
+  assert.equal(same('넷플릭스', 'Spotify'), false);
+  assert.equal(analyze(bank(2, 'NETFLIX.COM'), [fixedItem()])[0].split(':')[0], 'dup');   // 하루 늦게 온 영문 알림도 같은 결제
+});
+test('고정지출: 구독일에 우연히 같은 금액인 커피는 묻고, 합치지 않으면 이름도 배우지 않는다', () => {
+  const f = { id: 'f1', name: '영상구독', amount: 9900 };
+  app.setFixed([f]);
+  const coffee = '[알림 2026-11-01 09:10]\n● 테스트카드 이용안내\n테스트승인\n9,900원 일시불\n11/01 09:10\n테스트카페';
+  assert.equal(analyze(coffee, [fixedItem({ amount: 9900, memo: '영상구독' })])[0].split(':')[0], 'fixed');
+  assert.equal(f.alias, undefined);
+  app.setFixed([]);
+});
+test('고정지출: 알림이 먼저 들어온 경우 합치는 이름 기준 (autoApplyFixed는 화면 코드라 기준만 확인)', () => {
+  const match = app.run('fixedNameMatch');
+  assert.equal(match({ alias: '삼성화재' }, '보험비', '삼성화재해상'), true);
+  assert.equal(match({}, '영상구독', '테스트카페'), false);
+  assert.equal(match({}, '넷플릭스', '넷플릭스코리아'), true);
 });
 test('고정지출: 하루 차이는 이름이 닮을 때만', () => {
-  assert.equal(analyze(bank(2, 'NETFLIX.COM'), [fixedItem()])[0].split(':')[0], 'new');
+  assert.equal(analyze(bank(2, '테스트상점'), [fixedItem()])[0].split(':')[0], 'new');
   assert.equal(analyze(bank(2, '넷플릭스코리아'), [fixedItem()])[0].split(':')[0], 'dup');
 });
 test('고정지출: 이미 알림과 합쳐진 내역(smsKey 있음)은 고정지출로 다시 합치지 않는다', () => {
@@ -177,13 +201,15 @@ const insItem = (extra) => ({ id: 3, type: 'out', amount: 50000, category: '고�
 const status = (text, list) => analyze(text, list)[0].split(':')[0];
 test('고정지출 알림 이름: 이름이 맞으면 3일 안의 밀린 출금과 바뀐 금액도 같은 결제', () => {
   app.setFixed([{ id: 'f2', name: '보험비', amount: 50000, alias: '삼성화재' }]);
-  assert.equal(status(bill(3, '삼성화재해상', 52000), [insItem()]), 'dup');      // 이틀 밀리고 금액도 다르다
-  assert.equal(status(bill(4, '삼성화재', 50000), [insItem()]), 'dup');          // 3일 차이까지
-  assert.equal(status(bill(5, '삼성화재', 50000), [insItem()]), 'new');          // 4일은 다른 결제
+  assert.equal(status(bill(3, '삼성화재해상', 52000), [insItem()]), 'fixed');    // 이틀 밀리고 금액도 다르다: 합칠지 묻는다
+  assert.equal(status(bill(3, '삼성화재', 50000), [insItem()]), 'dup');          // 이틀 밀렸어도 금액이 같으면 묻지 않고 합친다
+  // 시험의 '오늘'이 11/03이라 그 뒤 날짜는 작년으로 읽힌다. 그래서 고정지출 날짜를 앞당겨 거리를 잰다
+  assert.equal(status(bill(1, '삼성화재', 50000), [insItem({ date: '2026-10-27' })]), 'dup');   // 5일 차이까지 (설·추석 연휴)
+  assert.equal(status(bill(1, '삼성화재', 50000), [insItem({ date: '2026-10-26' })]), 'new');   // 6일은 다른 결제
   assert.equal(status(bill(3, '현대해상', 52000), [insItem()]), 'new');          // 이름이 다르면 그대로
-  app.setFixed([{ id: 'f2', name: '보험비', amount: 50000 }]);                     // 이름을 모르면 예전 기준(같은 날 같은 금액)
+  app.setFixed([{ id: 'f2', name: '보험비', amount: 50000 }]);                     // 이름을 모르면 같은 날 같은 금액일 때만 짝이고, 처음 보는 이름이라 묻는다
   assert.equal(status(bill(3, '삼성화재', 52000), [insItem()]), 'new');
-  assert.equal(status(bill(1, '삼성화재', 50000), [insItem()]), 'dup');
+  assert.equal(status(bill(1, '삼성화재', 50000), [insItem()]), 'fixed');
   app.setFixed([]);
 });
 test('고정지출 알림 이름: 같은 보험사 보험이 둘이면 금액이 같은 쪽과 합친다', () => {
@@ -219,12 +245,52 @@ test('고정지출 알림 이름: 알림이 먼저 들어온 경우에도 같은
   assert.equal(find(f, [sms({ fixedId: 'f9' })]), null);                                        // 이미 다른 고정지출과 합친 알림은 아니다
   const s = sms(); assert.equal(find(f, [s], [s]), null);                                       // 이번에 이미 쓴 알림도 아니다
 });
+test('고정지출 알림 이름: 금액이 다른 짝은 묻는다 (결제대행으로 나간 다른 결제를 삼키지 않게)', () => {
+  const sub = { id: 3, type: 'out', amount: 13500, category: '구독', pay: 'card', date: '2026-11-01', memo: '넷플릭스', fixedId: 'f4' };
+  app.setFixed([{ id: 'f4', name: '넷플릭스', amount: 13500, alias: '네이버페이' }]);
+  assert.equal(status(bill(3, '네이버페이', 89000), [sub]), 'fixed');
+  assert.equal(app.run('smsRows[0].include'), false);   // 체크하지 않으면 합치고, 체크하면 따로 넣는다
+  app.setFixed([]);
+});
+test('고정지출 알림 이름: 합치기로 확인한 금액이 다르면 고정지출 금액도 새 금액으로 (값이 오른 구독)', () => {
+  const f = { id: 'f6', name: '넷플릭스', amount: 13500, alias: 'NETFLIX.COM' };
+  app.setFixed([f]);
+  const d = fixedItem({ id: 7, amount: 13500, fixedId: 'f6' });
+  app.setItems([d]);
+  app.ctx.analyzeSms('[알림 2026-11-01 09:10]\n[출금] NETFLIX.COM 17,000원 11/01 09:10');
+  assert.equal(app.run('smsRows[0].status'), 'fixed');   // 금액이 다르니 먼저 묻는다
+  app.run('mergeFixedSms(smsRows[0].dupOf, smsRows[0])');   // 사용자가 합치기로 확인
+  assert.deepEqual([d.amount, f.amount], [17000, 17000]);
+  app.setFixed([]);
+});
+test('카테고리 자동 분류: 공과금 출금(전기·가스·수도·난방·관리비)은 고정비', () => {
+  app.setItems([]);
+  for (const n of ['한국전력공사', '한전', '테스트도시가스', '상수도사업본부', '테스트지역난방공사', '아파트관리비']) assert.equal(app.ctx.guessCategory(n), '고정비', n);
+});
 test('고정지출 알림 이름: 백업 복원 때 앞뒤 공백을 떼고, 비어 있으면 버린다', () => {
   const st = loadStore();
   const clean = (alias) => st.run(`cleanFixed(${JSON.stringify({ id: 'f1', name: '보험비', amount: 5000, day: 3, since: '2026-01', category: '고정비', alias })})`).alias;
   assert.equal(clean('  삼성화재 '), '삼성화재');
   assert.equal(clean('   '), undefined);
   assert.equal(clean(undefined), undefined);
+});
+test('고정지출 결제 알림이 와요: 백업 복원 때 true만 남긴다', () => {
+  const st = loadStore();
+  const clean = (alert) => st.run(`cleanFixed(${JSON.stringify({ id: 'f1', name: '넷플릭스', amount: 5000, day: 3, since: '2026-01', alert })})`).alert;
+  assert.equal(clean(true), true);
+  assert.equal(clean('yes'), undefined);
+  assert.equal(clean(undefined), undefined);
+});
+test('고정지출 결제 알림이 와요: 알림이 열흘 넘게 안 오면 그달은 그만 찾는다(나중에 스위치를 꺼도 지난 것이 한꺼번에 들어가지 않게)', async () => {
+  const { loadWithFixed } = await import('./harness.mjs');
+  const f = { id: 'f1', name: '넷플릭스', amount: 13500, day: 1, since: '2026-10', category: '구독', pay: 'card', alert: true };
+  const { ctx, run, setNow } = loadWithFixed([f]);
+  setNow(new Date('2026-10-05T09:00:00')); run('autoApplyFixed()');
+  assert.equal(ctx.settings.applied['f1:2026-10'], undefined);   // 아직 기다리는 중
+  setNow(new Date('2026-10-12T09:00:00')); run('autoApplyFixed()');
+  assert.equal(ctx.settings.applied['f1:2026-10'], true);        // 열흘이 지나 그만 찾음
+  f.alert = undefined; run('autoApplyFixed()');
+  assert.equal(run('items.length'), 0);                           // 스위치를 꺼도 10월 것을 넣지 않는다
 });
 
 // ---- 공휴일 ----

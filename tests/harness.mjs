@@ -23,6 +23,25 @@ export function loadApp(items = []) {
   return { ctx, run, setItems: (list) => { ctx.items = list; }, setFixed: (fixed) => { ctx.settings = { fixed }; } };
 }
 
+// 고정지출 코드(fixed.js)까지 불러온다. 여러 달을 흘려 보는 시험용이라 시계를 setNow로 옮길 수 있고, 화면 함수는 비워 둔다
+export function loadWithFixed(fixed) {
+  let now = NOW.getTime();
+  class MovingDate extends Date {
+    constructor(...args) { if (args.length) super(...args); else super(now); }
+    static now() { return now; }
+  }
+  const el = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : el), apply: () => el, set: () => true });
+  const ctx = vm.createContext({
+    console, Date: MovingDate, items: [], settings: { fixed, applied: {} },
+    save() {}, saveSettings() {}, showToast() {}, notify() {}, render() {},
+    document: { getElementById: () => el, querySelector: () => el, querySelectorAll: () => [] },
+  });
+  for (const f of ['core', 'holidays', 'sms', 'fixed']) {
+    vm.runInContext(fs.readFileSync(path.join(root, 'js', `${f}.js`), 'utf8'), ctx, { filename: `js/${f}.js` });
+  }
+  return { ctx, run: (code) => vm.runInContext(code, ctx), setNow: (d) => { now = d.getTime(); } };
+}
+
 // 저장소 코드(store.js)를 가짜 localStorage와 함께 불러온다. 저장된 값은 store에 문자열로 담긴다 (불러오기·백업 복원 시험용)
 export function loadStore(store = {}) {
   const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };

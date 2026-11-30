@@ -19,22 +19,34 @@ function pendingFixed() {
   return found;
 }
 
-// 날짜가 지난 고정지출은 물어보지 않고 자동으로 내역에 넣고, 넣었다는 것을 토스트로 알린다
+// '결제 알림이 와요' 고정지출이 이만큼 지나도 맞는 알림이 없으면 그달은 그만 찾는다 (밀린 출금 5일 + 여유)
+const ALERT_WAIT_DAYS = 10;
+// 날짜가 지난 고정지출은 물어보지 않고 자동으로 내역에 넣고, 넣었다는 것을 토스트로 알린다.
+// '결제 알림이 와요'(f.alert)인 것은 넣지 않고, 들어온 결제 알림을 찾아 이 고정지출로 표시만 한다
 function autoApplyFixed() {
   const pending = pendingFixed();
   if (!pending.length) return;
   const ids = [];
   const claimed = new Set();
+  let changed = false;
   pending.forEach((p, n) => {
-    settings.applied[p.key] = true;
     // 결제 알림으로 이미 들어온 같은 결제가 있으면 새로 넣지 않는다 (같은 결제로 보는 기준은 smsItemForFixed)
-    const same = smsItemForFixed(p.f, p.date, claimed);
+    // 여기서는 물어볼 수 없어서 금액이 같고 이름(알림 이름·고정지출 이름)도 맞을 때만 합친다. 아니면 따로 넣는다:
+    // 두 번 들어갈 수는 있어도, 전날 같은 가게에서 산 다른 결제(쿠팡 와우 앞의 쿠팡 쇼핑)를 고정지출로 바꾸지 않는다
+    const cand = smsItemForFixed(p.f, p.date, claimed);
+    const same = cand && cand.amount === p.f.amount && fixedNameMatch(p.f, p.f.name, stripInst(cand.memo)) ? cand : null;
     if (same) {   // 알림이 먼저 들어온 경우: 고정지출과 합치고(금액은 실제 결제 그대로), 알림에서 분류를 못 맞혀 '기타'였다면 고정지출의 분류(고정비·구독)를 따른다
+      settings.applied[p.key] = true; changed = true;
       same.fixedId = p.f.id; claimed.add(same);
       learnAlias(p.f, stripInst(same.memo));
       if (same.category === '기타') same.category = p.f.category;
       return;
     }
+    if (p.f.alert) {   // 알림이 아직 안 왔으면 다음에 다시 찾는다. 너무 오래 안 오면 그달은 그만 찾는다(나중에 스위치를 꺼도 지난달 것이 한꺼번에 들어가지 않게)
+      if (dayGap(p.date, today()) > ALERT_WAIT_DAYS) { settings.applied[p.key] = true; changed = true; }
+      return;
+    }
+    settings.applied[p.key] = true; changed = true;
     const id = Date.now() + n;
     ids.push(id);
     items.push({
@@ -42,6 +54,7 @@ function autoApplyFixed() {
       pay: p.f.pay, mood: p.f.mood, date: p.date, memo: p.f.name, fixedId: p.f.id,
     });
   });
+  if (!changed) return;   // 알림을 기다리는 것만 있으면 화면을 그릴 때마다 저장하지 않는다
   save(); saveSettings();
   if (ids.length) showToast('fixed', ids, { title: (n) => `고정지출 ${n}건이 추가됐어요` });
 }

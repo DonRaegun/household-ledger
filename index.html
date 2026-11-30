@@ -351,7 +351,7 @@
     <h2 id="fdlg-title">고정지출 추가</h2>
     <input id="fname" type="text" placeholder="이름 (예: 월세, 넷플릭스)" required autocomplete="off">
     <input id="falias" type="text" placeholder="알림에 찍히는 이름 (선택, 예: 삼성화재)" maxlength="60" autocomplete="off" aria-describedby="falias-hint">
-    <p class="hint" id="falias-hint">비워 두면 처음 맞춰진 결제 알림에서 알아서 기억해요. 이름이 맞으면 날짜가 며칠 밀리거나 금액이 바뀌어도 같은 결제로 합쳐요.</p>
+    <p class="hint" id="falias-hint">비워 두면 처음 맞춰진 결제 알림에서 알아서 기억해요. 이름이 맞으면 날짜가 며칠 밀려도 같은 결제로 알아보고, 금액이 다르면 물어봐요.</p>
     <div class="money">
       <input id="famount" type="text" inputmode="numeric" placeholder="금액" required autocomplete="off">
       <span class="unit" aria-hidden="true">원</span>
@@ -377,6 +377,11 @@
     <p class="hint mood-hint">필수는 꼭 필요했던 지출, 선택은 안 써도 됐던 지출, 후회는 쓰고 나서 아쉬웠던 지출이에요.</p>
     <input id="fday" type="hidden">
     <button type="button" class="pick-btn" id="fday-btn" aria-label="매달 며칠"></button>
+    <label class="switch-row">
+      <span class="sw-text">결제 알림이 와요</span>
+      <span class="switch"><input id="falert" type="checkbox" role="switch" aria-describedby="falert-hint"><i></i></span>
+    </label>
+    <p class="hint" id="falert-hint">켜면 날짜에 내역을 따로 넣지 않고, 들어온 결제 알림을 이 고정지출로 표시만 해요(위의 알림 이름을 적어 두면 잘 알아봐요). 알림이 안 오는 결제(현금, 알림 없는 계좌)는 꺼 두세요.</p>
     <div class="row">
       <button type="button" id="fdel" class="danger" hidden>삭제</button>
       <button type="button" id="fcancel">취소</button>

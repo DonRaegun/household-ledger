@@ -1,5 +1,5 @@
 // 문자 입력 창
-const SMS_TAG = { new: '새 내역', dup: '이미 있어요', again: '같은 알림', offset: '상쇄', remove: '기존 내역 삭제', missing: '원결제 없음' };
+const SMS_TAG = { new: '새 내역', dup: '이미 있어요', fixed: '고정지출 확인', again: '같은 알림', offset: '상쇄', remove: '기존 내역 삭제', missing: '원결제 없음' };
 function renderSms() {
   const box = $('sms-result');
   box.innerHTML = '';
@@ -9,7 +9,7 @@ function renderSms() {
     : text ? '결제·입출금 문자를 찾지 못했어요. 금액(○○원)과 날짜·시각(10/10 20:15)이 들어 있는 승인·입금·출금 문자를 붙여넣어 주세요.' : '';
   smsRows.forEach((r) => {
     const el = document.createElement('div');
-    el.className = 'sms-row' + (r.include ? '' : ' off');
+    el.className = 'sms-row' + (r.include || r.status === 'fixed' ? '' : ' off');   // 고정지출 확인 줄은 물어보는 중이라 흐리게 하지 않는다
     const top = document.createElement('label');
     top.className = 'sms-top';
     const cb = document.createElement('input');
@@ -27,7 +27,14 @@ function renderSms() {
     amt.textContent = (plus ? '+' : '-') + won(r.amount);
     top.append(cb, when, tag, amt);
     el.appendChild(top);
-    if (r.status === 'new' || r.status === 'dup' || r.status === 'again') {
+    if (r.status === 'fixed') {   // 체크하지 않으면 고정지출과 합치고, 체크하면 따로 넣는다
+      const d = r.dupOf, q = document.createElement('div');
+      q.className = 'sms-target warn';
+      q.textContent = r.include ? `고정지출 '${d.memo}'와 다른 결제로 따로 넣어요.`
+        : `고정지출 '${d.memo}' ${won(d.amount)}과 합쳐요(${d.amount !== r.amount ? '금액이 달라요' : '처음 보는 이름이에요'}). 다른 결제면 체크하세요.`;
+      el.appendChild(q);
+    }
+    if (r.status === 'new' || r.status === 'dup' || r.status === 'fixed' || r.status === 'again') {
       const edit = document.createElement('div');
       edit.className = 'sms-edit';
       const name = document.createElement('input');
@@ -62,7 +69,7 @@ function renderSms() {
     }
     box.appendChild(el);
   });
-  const n = smsRows.filter((r) => r.include).length;
+  const n = smsRows.filter((r) => r.include || r.status === 'fixed').length;   // 고정지출 확인 줄은 체크를 안 해도 합치기로 반영된다
   $('sms-add').textContent = n ? `${n}건 반영` : '반영';
   $('sms-add').disabled = !n;
 }
@@ -94,7 +101,7 @@ $('sms-add').onclick = () => {
   let removed = 0, lastDate = '';
   smsRows.forEach((r, n) => {
     if (!r.include) {   // 고정지출이 먼저 넣은 내역과 같은 결제면 실제 결제로 맞춘다
-      if (r.status === 'dup' && r.dupOf && r.dupOf.fixedId && !r.dupOf.smsKey) mergeFixedSms(r.dupOf, r);
+      if ((r.status === 'dup' || r.status === 'fixed') && r.dupOf && r.dupOf.fixedId && !r.dupOf.smsKey) mergeFixedSms(r.dupOf, r);
       return;
     }
     if (r.status === 'remove') { items = items.filter((i) => i !== r.target); removed++; return; }

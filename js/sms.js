@@ -15,7 +15,7 @@ const CAT_GUESS = [
   [/쿠팡\s*프레시|로켓\s*프레시|컬리|이마트|홈플러스|롯데마트|하나로마트|코스트코|트레이더스|노브랜드|롯데슈퍼|GS더프레시|식자재|정육|반찬|청과|(?<!스)마트/, '장보기'],
   [/식당|치킨|피자|김밥|국밥|횟집|고기|배달|맥도날|버거|도시락/, '식비'],
   [/주유|택시|지하철|버스|티머니|코레일|철도|하이패스|주차/, '교통'],
-  [/통신|SK텔레콤|SKT|LG유플러스|LGU\+|(^|[^A-Za-z])KT($|[^A-Za-z])|월세|관리비|전기|도시가스|수도|보험|삼성화재|현대해상|손해|생명/, '고정비'],
+  [/통신|SK텔레콤|SKT|LG유플러스|LGU\+|(^|[^A-Za-z])KT($|[^A-Za-z])|월세|관리비|전기|한국전력|한전|지역난방|도시가스|수도|보험|삼성화재|현대해상|손해|생명/, '고정비'],
   [/백화점|리테일|다이소|쿠팡|11번가|옥션|무신사/, '쇼핑'],
   [/넷플릭스|NETFLIX|유튜브|YOUTUBE|디즈니|티빙|왓챠|웨이브|멜론|스포티파이|SPOTIFY|구독|OPENAI|CHATGPT|ICLOUD|GOOGLE ?ONE|애플 ?뮤직/i, '구독'],
   [/CGV|롯데시네마|메가박스|영화|노래방|PC방|서점|교보문고|예스24|게임/i, '문화/여가'],
@@ -170,19 +170,29 @@ const SAME_MINUTES = 2;
 const minuteOf = (date, time) => Math.round(parseDate(date).getTime() / 60000) + Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 const nearMoment = (a, b) => !!(a.time && b.time) && Math.abs(minuteOf(a.date, a.time) - minuteOf(b.date, b.time)) <= SAME_MINUTES;
 const normName = (s) => String(s || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
-const sameName = (a, b) => { a = normName(a); b = normName(b); return a.length >= 2 && b.length >= 2 && (a.includes(b) || b.includes(a)); };
+// 구독 서비스는 고정지출엔 한글('스포티파이'), 결제 알림엔 영문('Spotify')으로 찍히는 일이 많아 같은 이름으로 본다
+const BRANDS = [['넷플릭스', 'netflix'], ['유튜브', 'youtube'], ['디즈니', 'disney'], ['스포티파이', 'spotify'], ['티빙', 'tving'], ['웨이브', 'wavve'],
+  ['왓챠', 'watcha'], ['쿠팡', 'coupang'], ['멜론', 'melon'], ['라프텔', 'laftel'], ['애플', 'apple'], ['구글', 'google'], ['챗지피티', 'chatgpt'],
+  ['오픈에이아이', 'openai'], ['어도비', 'adobe'], ['마이크로소프트', 'microsoft'], ['노션', 'notion'], ['밀리의서재', 'millie'], ['아마존', 'amazon']];
+const brandOf = (n) => (BRANDS.find((b) => n.includes(b[0]) || n.includes(b[1])) || [])[1];
+const sameName = (a, b) => {
+  a = normName(a); b = normName(b);
+  if (a.length < 2 || b.length < 2) return false;
+  return a.includes(b) || b.includes(a) || (!!brandOf(a) && brandOf(a) === brandOf(b));
+};
 const dayGap = (a, b) => Math.abs(Math.round((parseDate(a) - parseDate(b)) / 86400000));
 // ---- 고정지출과 결제 알림 합치기 ----
 // 고정지출의 이름('보험비')과 알림에 찍히는 이름('삼성화재')은 보통 다르다. 그래서 고정지출마다 알림 이름(alias)을 둔다.
 // 직접 적거나, 날짜·금액이 정확히 맞아 한 번 합쳐질 때 배운다.
-const ALIAS_DAYS = 3;   // 알림 이름이 맞으면 주말·공휴일로 며칠 밀린 출금도 같은 결제로 본다
+const ALIAS_DAYS = 5;   // 알림 이름이 맞으면 주말·공휴일로 며칠 밀린 출금도 같은 결제로 본다 (설·추석 연휴는 4~5일 밀린다)
 const fixedOf = (id) => settings.fixed.find((f) => f.id === id);
 // 고정지출 f의 내역(이름 name, 날짜 date, 금액 amount)과 결제 x(날짜·금액, 가게 이름 xName)가 같은 결제인지.
 // 'exact': 같은 금액 + 같은 날(이름이 닮으면 하루 차이까지). 우연히 같은 금액의 다른 결제를 합치지 않으려고 하루 차이는 이름을 본다
 // 'alias': 알림 이름이 맞고 3일 이내. 통신비·공과금처럼 금액이 달마다 바뀌어도 같은 결제다
 function fixedPair(f, name, date, amount, x, xName) {
   if (x.amount === amount && (x.date === date || (dayGap(x.date, date) <= 1 && sameName(xName, name)))) return 'exact';
-  if (f && f.alias && sameName(f.alias, xName) && dayGap(x.date, date) <= ALIAS_DAYS) return 'alias';
+  // 알림 이름을 모르면 고정지출 이름으로 본다 (넷플릭스 ↔ NETFLIX.COM처럼 이름이 닮으면 밀린 결제도 알아본다)
+  if (f && sameName(f.alias || f.name, xName) && dayGap(x.date, date) <= ALIAS_DAYS) return 'alias';
   return null;
 }
 // 후보 중 정확히 맞는 것 > 이름이 맞고 금액도 같은 것 > 이름만 맞는 것 (같은 보험사에 보험이 둘이어도 금액으로 가린다)
@@ -200,10 +210,19 @@ function smsItemForFixed(f, date, claimed) {
   const pair = (i) => fixedPair(f, f.name, date, f.amount, i, stripInst(i.memo));
   return bestPair(items.filter((i) => !i.fixedId && i.smsKey && i.type === 'out' && !claimed.has(i)), pair, f.amount);
 }
+// 결제대행 이름('네이버페이')도 배운다. 알림 이름으로 묻지 않고 합치는 건 금액이 같을 때뿐이라, 같은 이름의 다른 결제는 확인을 거친다
 const learnAlias = (f, name) => { if (f && !f.alias && normName(name).length >= 2) f.alias = String(name).slice(0, 60); };
+// 결제 이름 x가 고정지출 f(내역 이름 name)의 알림 이름이나 고정지출 이름과 맞는지
+const fixedNameMatch = (f, name, x) => !!((f && f.alias && sameName(f.alias, x)) || sameName(name, x));
+// 금액이 같고 이름도 맞는 짝만 묻지 않고 합친다. 나머지는 사용자에게 묻는다:
+// 금액이 다르면 바뀐 금액일 수도 같은 이름의 다른 결제일 수도 있고, 이름을 처음 보면 구독일에 우연히 같은 금액인 다른 결제(커피 9,900원)일 수도 있다
+const askFixed = (r, d) => !!(d && d.fixedId && !d.smsKey && !(d.amount === r.amount && fixedNameMatch(fixedOf(d.fixedId), d.memo, r.merchant)));
 // 고정지출이 먼저 넣은 내역에 실제 결제 알림을 합친다: 실제 날짜·시각·금액으로 맞추고, 알림 표시를 달아 같은 알림이 다시 걸러지게 하고,
 // 알림 이름을 고정지출에 기억해 둔다 (부른 쪽에서 save(), saveSettings())
 function mergeFixedSms(d, r) {
+  // 금액이 다른데 합친다는 건 사용자가 확인한 것(묻지 않고 합치는 건 금액이 같을 때뿐)이니, 값이 오른 구독처럼 다음 달부터 새 금액을 쓴다
+  const f = fixedOf(d.fixedId);
+  if (f && d.amount !== r.amount) f.amount = r.amount;
   d.date = r.date; d.time = d.time || r.time; d.smsKey = smsKey(r); d.amount = r.amount;
   learnAlias(fixedOf(d.fixedId), r.merchant);
 }
@@ -218,7 +237,7 @@ const smsItem = (r, id) => ({
 });
 
 let smsRows = [], smsSkipped = 0;
-// 읽은 결과를 상태별로 분류한다: new(새 결제) / dup(이미 있음) / offset(승인과 취소가 서로 상쇄)
+// 읽은 결과를 상태별로 분류한다: new(새 결제) / dup(이미 있음) / fixed(금액이 다른 고정지출과 합칠지 물음) / offset(승인과 취소가 서로 상쇄)
 // / remove(취소 -> 이미 입력한 내역 삭제) / missing(취소인데 원래 결제가 없음)
 function analyzeSms(text) {
   const parsed = splitSms(text).map(parseSms);
@@ -241,7 +260,7 @@ function analyzeSms(text) {
     if (r.status !== 'new') continue;
     r.category = guessCategory(r.merchant, r.type);
     const dup = dupOf(r);
-    if (dup) { r.status = 'dup'; r.include = false; r.dupOf = dup; }
+    if (dup) { r.status = askFixed(r, dup) ? 'fixed' : 'dup'; r.include = false; r.dupOf = dup; }
     else if (seen.some((s) => s.type === r.type && s.amount === r.amount && (smsKey(s) === smsKey(r) || nearMoment(s, r)))) {
       r.status = 'again'; r.include = false;
     }
