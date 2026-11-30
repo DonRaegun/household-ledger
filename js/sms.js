@@ -8,19 +8,19 @@ const SMS_WHEN = /(\d{1,2})[\/.\-](\d{1,2})\s+(\d{1,2}):(\d{2})/;     // '10/10 
 // 위에서부터 처음 맞는 규칙을 쓴다. 겹치는 이름은 구체적인 것을 앞에 둔다 (이마트24 > 이마트, 떡볶이 > 떡, 쿠팡프레시 > 쿠팡, 피부과 > 피부)
 const CAT_GUESS = [
   // 편의점과 식사 대용 가게: 이름에 마트·빵·떡이 들어 있어도 식비
-  [/편의점|GS25|GS리테일|CU|BGF|세븐일레븐|코리아세븐|이마트24|미니스톱|떡볶이|떡갈비|떡국|분식|토스트|샌드위치|써브웨이|SUBWAY|정육식당/, '식비'],
-  [/카페|커피|스타벅스|투썸|이디야|메가MGC|메가엠지씨|빽다방|할리스|매머드|컴포즈|더벤티|파스쿠찌|엔제리너스|폴바셋|빵|베이커리|파리바게|뚜레쥬르|떡|디저트|도넛|도너츠|던킨|크리스피|아이스크림|배스킨|베스킨|빙수|설빙|마카롱|케이크|와플|젤라또/, '카페/간식'],
+  [/편의점|GS25|GS리테일|지에스25|지에스리테일|CU|BGF|세븐일레븐|코리아세븐|이마트24|미니스톱|떡볶이|떡갈비|떡국|분식|토스트|샌드위치|써브웨이|SUBWAY|정육식당/, '식비'],
+  [/카페|커피|스타벅스|투썸|이디야|메가MGC|메가엠지씨|빽다방|할리스|매머드|컴포즈|더벤티|파스쿠찌|엔제리너스|폴바셋|빵|베이커리|제과|파리바게|뚜레쥬르|떡|디저트|도넛|도너츠|던킨|크리스피|아이스크림|배스킨|베스킨|빙수|설빙|마카롱|케이크|와플|젤라또/, '카페/간식'],
   // 카드 알림엔 '의원' 없이 진료과 이름만 찍히는 일이 많다. '○○과'로 끝나면 의료로 보면 청과·제과까지 걸려서 이름을 하나씩 적는다.
   // 피부과는 아래 미용/관리의 '피부'보다 먼저 의료로 잡는다 ('피부클리닉'은 피부관리실도 쓰는 이름이라 미용/관리)
   [/병원|의원|약국|치과|한의원|피부과|안과|내과|외과|이비인후과|소아과|소아청소년과|산부인과|비뇨기과|비뇨의학과|신경과|정신건강의학과|가정의학과|재활의학과|보건소|검진센터/, '의료'],
   [/올리브영|미용실|헤어|네일|마사지|피부|에스테틱|왁싱|바버|화장품|뷰티|이니스프리|아리따움|시코르/, '미용/관리'],
   [/쿠팡\s*프레시|로켓\s*프레시|컬리|이마트|홈플러스|롯데마트|하나로마트|코스트코|트레이더스|노브랜드|롯데슈퍼|GS더프레시|식자재|정육|반찬|청과|(?<!스)마트/, '장보기'],
-  [/식당|치킨|피자|김밥|국밥|횟집|고기|배달|맥도날|버거|도시락/, '식비'],
+  [/식당|치킨|피자|김밥|국밥|횟집|고기|배달|맥도날|버거|롯데리아|맘스터치|KFC|케이에프씨|도시락|칼국|국수|소바|우동|라멘|초밥|스시|돈까스|돈가스|냉면|족발|보쌈|곱창|해장국|감자탕|순대|중화|차이나|반점|짬뽕|짜장/, '식비'],
   [/주유|택시|지하철|버스|티머니|코레일|철도|하이패스|주차/, '교통'],
   [/통신|SK텔레콤|SKT|LG유플러스|LGU\+|(^|[^A-Za-z])KT($|[^A-Za-z])|월세|관리비|전기|한국전력|한전|지역난방|도시가스|수도|보험|삼성화재|현대해상|손해|생명/, '고정비'],
-  [/백화점|리테일|다이소|쿠팡|11번가|옥션|무신사/, '쇼핑'],
-  [/넷플릭스|NETFLIX|유튜브|YOUTUBE|디즈니|티빙|왓챠|웨이브|멜론|스포티파이|SPOTIFY|구독|OPENAI|CHATGPT|ICLOUD|GOOGLE ?ONE|애플 ?뮤직/i, '구독'],
-  [/CGV|롯데시네마|메가박스|영화|노래방|PC방|서점|교보문고|예스24|게임/i, '문화/여가'],
+  [/백화점|리테일|다이소|쿠팡|11번가|옥션|무신사|번개장터|당근|중고나라|AK ?PLAZA|AK플라자|아울렛/, '쇼핑'],
+  [/넷플릭스|NETFLIX|유튜브|YOUTUBE|디즈니|티빙|왓챠|웨이브|멜론|스포티파이|SPOTIFY|구독|OPENAI|CHATGPT|ANTHROPIC|CLAUDE|ICLOUD|GOOGLE ?ONE|애플 ?뮤직/i, '구독'],
+  [/CGV|롯데시네마|메가박스|영화|노래방|PC방|서점|교보문고|예스24|게임|구글페이먼트|구글플레이|GOOGLE ?PLAY|HOYOVERSE|STEAM|스팀|닌텐도|NINTENDO|PLAYSTATION/i, '문화/여가'],
 ];
 const stripInst = (memo) => String(memo || '').replace(/ \d+개월 할부$/, '');
 
@@ -43,7 +43,9 @@ function splitSms(text) {
 // 가맹점이 아닌 줄: 카드·승인 안내, 고객명, 승인시각, 금액, 날짜 같은 라벨
 const LABEL_LINE = /^(\[?Web발신\]?|●.*|일시불|\d+\s*개월|고객명.*|.*님$|승인시각.*|.*(승인|취소|결제).*|.*(카드|체크|신용).*|.*(잔액|누적|한도).*)$/;
 const textLines = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
-const isMerchantLine = (l) => !/\d[\d,]*\s*원/.test(l) && !SMS_WHEN.test(l) && !LABEL_LINE.test(l);
+// 외화 금액: 'USD22.22', 'USD 5.46', 'JPY 1,200', 'US$22.22' (원화 금액이 없는 해외 결제 알림)
+const FX_AMOUNT = /\b(USD|EUR|JPY|CNY|GBP|HKD|SGD|AUD|CAD|TWD|THB|VND|PHP|CHF|NZD|MYR|IDR)\s?(\d[\d,]*(?:\.\d+)?)|\bUS\$\s?(\d[\d,]*(?:\.\d+)?)/i;
+const isMerchantLine = (l) => !/\d[\d,]*\s*원/.test(l) && !FX_AMOUNT.test(l) && !SMS_WHEN.test(l) && !LABEL_LINE.test(l);
 
 // 입출금 문자: 입금/출금 단어가 있고 승인 문자가 아닌 것. 금액은 '50,000원'이거나 '입금 50,000'처럼 단어 뒤의 숫자
 const BANK_WORD = /입금|출금/;
@@ -108,7 +110,10 @@ function parseSms(block) {
   const labeled = bank ? null : block.match(/결제\s*금액\s*:?\s*(\d[\d,]*)\s*원/);
   const a = bank ? null : labeled || block.match(/(\d[\d,]*)\s*원/);
   const ba = bank ? bankAmount(block) : null;
-  if ((!a && !ba) || (!w && !posted)) return null;
+  // 원화 금액이 없는 해외 결제: 외화 금액만 기억하고 원화 금액은 확인 창에서 사용자가 넣는다 (환율을 모르니 짐작하지 않는다)
+  const fxm = bank || a ? null : block.match(FX_AMOUNT);
+  const fx = fxm ? (fxm[1] ? `${fxm[1].toUpperCase()} ${fxm[2]}` : `USD ${fxm[3]}`) : '';
+  if ((!a && !ba && !fx) || (!w && !posted)) return null;
   const cancel = /취소/.test(block);
   if (bank) {
     // 입금취소·정정처럼 방향이 헷갈리는 알림은 읽지 않는다 (잘못 넣는 것보다 낫다)
@@ -125,7 +130,8 @@ function parseSms(block) {
   } else {
     // 글 안에 날짜·시각이 없으면 알림이 도착한 시각을 결제 시각으로 본다. 가맹점은 금액 뒤의 글로 짐작한다
     [y, mo, da, hh, mi] = posted;
-    rest = a && !labeled ? block.slice(block.indexOf(a[0]) + a[0].length).replace(/^\s*(일시불|\d+\s*개월)/, '') : block;
+    const at = a && !labeled ? a[0] : fxm ? fxm[0] : null;
+    rest = at ? block.slice(block.indexOf(at) + at.length).replace(/^\s*(일시불|\d+\s*개월)/, '') : block;
   }
   if (bank) {
     const t = BANK_ONLY(block);
@@ -147,7 +153,8 @@ function parseSms(block) {
     .replace(/（/g, '(').replace(/）/g, ')').replace(/\s*\((?:일시불|\d+\s*개월)\)$/, '');
   const inst = block.match(/(\d+)\s*개월/);
   return {
-    type: 'out', cancel, amount: Number(a[1].replace(/,/g, '')),
+    type: 'out', cancel, amount: a ? Number(a[1].replace(/,/g, '')) : 0,
+    ...(fx ? { fx } : {}),   // 외화 결제: 원화 금액(amount)은 확인 창에서 채운다
     date: `${y}-${pad(mo)}-${pad(da)}`, time: `${pad(hh)}:${pad(mi)}`,
     merchant, inst: inst ? Number(inst[1]) : 0,
     whenFromText: !!w,   // 날짜·시각이 글 안에 있었는지 (알림이 도착한 시각으로 대신한 것이 아닌지)
@@ -158,13 +165,14 @@ function parseSms(block) {
 // 이름 규칙이 먼저다. 이마트에서 생활용품을 한 번 쇼핑으로 고쳤다고 다음 장보기까지 쇼핑이 되면 안 되기 때문이다.
 // 규칙에 없는 가게만 전에 입력한 같은 가맹점의 카테고리를 따르고(옛 이름은 지금 이름으로), 그것도 없으면 기타
 function guessCategory(merchant, type = 'out') {
-  const rule = type === 'in' ? (/급여|월급|상여/.test(merchant) ? '급여' : null) : (CAT_GUESS.find(([re]) => re.test(merchant)) || [])[1];
+  const m = String(merchant || '').normalize('NFKC');   // 알림엔 'ＫＦＣ', '매점２'처럼 전각 글자가 섞여 와서 규칙에 안 걸린다
+  const rule = type === 'in' ? (/급여|월급|상여/.test(m) ? '급여' : null) : (CAT_GUESS.find(([re]) => re.test(m)) || [])[1];
   if (rule) return rule;
   const past = [...items].sort(byNewest).find((i) => i.type === type && stripInst(i.memo) === merchant && merchant);
   if (past) return type === 'out' ? catName(past.category) : past.category;
   return '기타';
 }
-const smsMemo = (r) => r.merchant + (r.inst ? ` ${r.inst}개월 할부` : '');
+const smsMemo = (r) => r.merchant + (r.fx ? ` (${r.fx})` : '') + (r.inst ? ` ${r.inst}개월 할부` : '');
 const smsKey = (r) => `${r.type === 'in' ? '+' : ''}${r.date} ${r.time} ${r.amount} ${r.merchant}`;
 // 같은 결제로 볼 시각 차이(분). 문자와 카드 앱 알림이 같은 결제를 1~2분 다르게 적는 경우가 있다.
 // 대신 같은 금액을 2분 안에 두 번 결제하면 한 건으로 합쳐진다.
@@ -232,6 +240,8 @@ function mergeFixedSms(d, r) {
 const dupOf = (r) => items.find((i) => i.smsKey === smsKey(r) ||
   (i.type === (r.type || 'out') && i.amount === r.amount && nearMoment(i, r))) || fixedItemFor(r);
 const isDup = (r) => !!dupOf(r);
+// 10원 이하 입금: 계좌 인증·소액 확인용이라 가계부에 의미가 없다 (예금 이자처럼 그보다 큰 것은 그대로 수입)
+const tinyIn = (r) => r.type === 'in' && !r.cancel && r.amount <= 10;
 // 알림에서 만든 내역의 모양: 입출금은 계좌이체(수입이면 수입), 카드 결제는 카드 지출
 const smsItem = (r, id) => ({
   id, type: r.type || 'out', amount: r.amount, category: r.category, pay: r.bank ? 'transfer' : 'card',
@@ -261,8 +271,16 @@ function analyzeSms(text) {
   for (const r of smsRows) {
     if (r.status !== 'new') continue;
     r.category = guessCategory(r.merchant, r.type);
+    if (r.fx) {   // 외화 결제: 원화 금액을 넣어야 반영된다. 이미 넣은 같은 결제(같은 외화 금액, 비슷한 시각)면 '이미 있어요'
+      const had = items.find((i) => i.type === 'out' && (i.memo || '').includes(`(${r.fx})`) && i.time && Math.abs(minuteOf(i.date, i.time) - minuteOf(r.date, r.time)) <= SAME_MINUTES);
+      if (had) { r.status = 'dup'; r.dupOf = had; }
+      r.include = false;
+      seen.push(r);
+      continue;
+    }
     const dup = dupOf(r);
     if (dup) { r.status = askFixed(r, dup) ? 'fixed' : 'dup'; r.include = false; r.dupOf = dup; }
+    else if (tinyIn(r)) r.include = false;   // 계좌 인증용 1원 같은 입금은 기본으로 넣지 않는다 (체크하면 넣는다)
     else if (seen.some((s) => s.type === r.type && s.amount === r.amount && (smsKey(s) === smsKey(r) || nearMoment(s, r)))) {
       r.status = 'again'; r.include = false;
     }

@@ -107,6 +107,8 @@ function renderExtras() {
     box.querySelector('em').textContent = `${info.when} (${info.dateText})`;
     box.querySelector('small').textContent = `${info.period} 사용분`;
     box.querySelector('b').textContent = `예정 ${won(info.amount)}`;
+    // 누르면 예정액에 들어간 카드 결제(그 사용 기간)를 내역 보기로 연다. 예정액이 이상해 보일 때 바로 확인하려고
+    box.onclick = () => openHistory({ from: 'list', pay: 'card', range: { from: info.from, to: info.to, label: `카드 ${info.period} 사용분` } });
   }
 
   // 백업 안내: 한 번도 백업하지 않았는데 내역이 쌓였거나, 마지막 백업이 오래됐을 때만.
@@ -201,11 +203,13 @@ function renderList(month) {
 }
 
 // 내역 보기 화면: 보고 있는 달(통계 연별에서 열면 그 해)이나 전체 기간의 내역을 날짜별로 보여 주고, 검색어·카테고리 칩으로 거른다.
-// 들어오는 길: '이전 내역 보기'(그 달 전체), 내역 탭의 돋보기(검색 칸에 커서), 통계의 작은 카테고리·소비 평가 줄(그 칩이 켜진 채)
+// 들어오는 길: '이전 내역 보기'(그 달 전체), 내역 탭의 돋보기(검색 칸에 커서), 통계의 작은 카테고리·결제수단·소비 평가 줄(그 칩이 켜진 채)
 const SEARCH_MAX = 300;   // 전체 기간에서 찾을 때 한 번에 보여 줄 최대 건수
-let hist = { from: 'list', q: '', all: false, cat: null, mood: null };
+// range: 달 대신 정해진 기간({ from, to, label }), 홈의 카드 출금 예정을 눌러 그 사용 기간을 볼 때
+let hist = { from: 'list', q: '', all: false, cat: null, mood: null, pay: null, range: null };
 function openHistory(opt = {}) {
-  hist = { from: opt.cat || opt.mood ? 'stats' : 'list', q: '', all: false, cat: opt.cat || null, mood: opt.mood || null };
+  hist = { from: opt.from || (opt.cat || opt.mood || opt.pay ? 'stats' : 'list'), q: '', all: false,
+    cat: opt.cat || null, mood: opt.mood || null, pay: opt.pay || null, range: opt.range || null };
   $('h-q').value = '';
   renderHistory();
   $('hdlg').showModal();
@@ -217,21 +221,24 @@ function renderHistory() {
   const col = (label, text, cls = '') => `<div class="${cls}"><small>${label}</small><b>${text}</b></div>`;
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   $('h-close').innerHTML = `<i aria-hidden="true">‹</i> ${hist.from === 'stats' ? '통계' : '내역'}`;
-  // 기간: 이 달(또는 그 해) / 전체. 전체에서는 달 화살표를 숨긴다
+  // 기간: 이 달(또는 그 해, 정해진 기간) / 전체. 달이 아니면 달 화살표를 숨긴다
+  const { range } = hist;
   const prefix = yearView ? cur.getFullYear() + '-' : ym(cur);
-  const period = yearView ? `${cur.getFullYear()}년` : `${cur.getFullYear()}년 ${cur.getMonth() + 1}월`;
+  const period = range ? range.label : yearView ? `${cur.getFullYear()}년` : `${cur.getFullYear()}년 ${cur.getMonth() + 1}월`;
   $('h-title').textContent = hist.all ? '전체 기간' : period;
-  $('h-prev').style.visibility = $('h-next').style.visibility = hist.all ? 'hidden' : '';
+  $('h-prev').style.visibility = $('h-next').style.visibility = hist.all || range ? 'hidden' : '';
   document.querySelectorAll('#h-scope button').forEach((b) => {
     b.classList.toggle('active', (b.dataset.all === '1') === hist.all);
-    if (b.dataset.all === '0') b.textContent = yearView ? '그 해' : '이 달';
+    if (b.dataset.all === '0') b.textContent = range ? '이 기간' : yearView ? '그 해' : '이 달';
   });
-  // 거르는 순서: 기간 → 검색어 → 소비 평가(통계에서 연 경우) → 카테고리 칩
-  const inPeriod = hist.all ? items : items.filter((i) => i.date.startsWith(prefix));
+  // 거르는 순서: 기간 → 검색어 → 소비 평가·결제수단(통계에서 연 경우, 지출만) → 카테고리 칩
+  const inPeriod = hist.all ? items : range ? items.filter((i) => i.date >= range.from && i.date <= range.to) : items.filter((i) => i.date.startsWith(prefix));
   const q = hist.q.trim();
   const found = q ? searchItems(inPeriod, q) : [...inPeriod].sort(byNewest);
-  const { mood, cat } = hist;
-  const byMood = mood ? found.filter((i) => i.type === 'out' && (mood === 'none' ? !MOODS[i.mood] : i.mood === mood)) : found;
+  const { mood, cat, pay } = hist;
+  const byMood = found.filter((i) => (!mood && !pay) || (i.type === 'out' &&
+    (!mood || (mood === 'none' ? !MOODS[i.mood] : i.mood === mood)) &&
+    (!pay || (pay === 'none' ? !PAY[i.pay] : i.pay === pay))));
   const catOf = (i) => (i.type === 'in' ? '수입' : catName(i.category));   // 칩: 지출은 카테고리별, 수입은 하나로
   const shown = cat ? byMood.filter((i) => catOf(i) === cat) : byMood;
   // 칩: 지금 결과에 있는 카테고리를 많이 쓴 순서로 (고른 칩은 결과가 없어도 남긴다). 통계에서 연 소비 평가는 맨 앞에 풀 수 있는 칩으로
@@ -240,12 +247,14 @@ function renderHistory() {
   if (cat && !amt[cat]) amt[cat] = 0;
   const cats = Object.keys(amt).filter((c) => c !== '수입').sort((a, b) => amt[b] - amt[a]).concat('수입' in amt ? ['수입'] : []);
   const moodLabel = mood ? (mood === 'none' ? '평가 안 함' : MOODS[mood]) : '';
-  $('h-chips').innerHTML = (mood ? `<button type="button" class="on" data-chip="mood" aria-label="${moodLabel} 거르기 풀기">${moodLabel} ✕</button>` : '') +
+  const payLabel = pay ? PAY[pay] || '결제수단 미지정' : '';
+  const offChip = (key, label) => `<button type="button" class="on" data-chip="${key}" aria-label="${label} 거르기 풀기">${label} ✕</button>`;
+  $('h-chips').innerHTML = (mood ? offChip('mood', moodLabel) : '') + (pay ? offChip('pay', payLabel) : '') +
     `<button type="button" data-chip=""${cat ? '' : ' class="on"'}>전체</button>` +
     cats.map((c) => `<button type="button" data-chip="${esc(c)}"${c === cat ? ' class="on"' : ''}>${esc(c)}</button>`).join('');
   // 요약: 거른 것이 없으면 예전처럼 정산을 뺀 지출·수입·합계, 걸렀으면 그 결과의 지출·수입 합
-  const filtered = q || mood || cat;
-  const where = hist.all ? '전체 기간' : yearView ? '이 해' : '이 달';
+  const filtered = q || mood || pay || cat;
+  const where = hist.all ? '전체 기간' : hist.range ? '이 기간' : yearView ? '이 해' : '이 달';
   if (!shown.length) {
     $('h-sum').innerHTML = (filtered ? `${where}에는 찾는 내역이 없어요.` : `${where}에는 내역이 없어요.`) +
       (q && !hist.all ? '<button type="button" id="h-all-go" class="h-all-go">전체 기간에서 찾기 ›</button>' : '');
@@ -257,7 +266,7 @@ function renderHistory() {
     const out = sum('out'), inc = sum('in');
     // 이 카테고리로 정한 정산(더치페이로 돌려받은 돈)이 있으면 알린다. 통계의 실지출 보기는 그만큼 뺀 값이라 합계와 다를 수 있다
     const settle = cat && cat !== '수입' ? inPeriod.filter((i) => i.type === 'in' && i.category === '정산' && i.forCat === cat).reduce((s, i) => s + i.amount, 0) : 0;
-    const label = [q && `‘${esc(q)}’`, moodLabel && `${moodLabel} 지출`, cat && esc(cat), `${shown.length}건`].filter(Boolean).join(' · ');
+    const label = [q && `‘${esc(q)}’`, payLabel && `${payLabel} 지출`, moodLabel && `${moodLabel} 지출`, cat && esc(cat), `${shown.length}건`].filter(Boolean).join(' · ');
     $('h-sum').innerHTML = `<span class="hs-n">${label}${shown.length > SEARCH_MAX ? ` (최근 ${SEARCH_MAX}건만 보여요)` : ''}</span><div class="hs-cols">${out ? col('지출', won(out), 'o') : ''}${inc ? col('수입', won(inc), 'i') : ''}</div>` +
       (settle ? `<span class="hs-note">정산으로 ${won(settle)}을 돌려받았어요 (합계에서 빼지 않았어요)</span>` : '');
   }
@@ -277,8 +286,13 @@ $('mood-stats').addEventListener('click', (e) => {
   const li = e.target.closest('li[data-key]');
   if (li) openHistory({ mood: li.dataset.key });
 });
+// 결제수단 줄(카드·현금·계좌이체·미지정)도 같은 방식으로 그 결제수단의 지출 목록을 연다
+$('pay-stats').addEventListener('click', (e) => {
+  const li = e.target.closest('li[data-key]');
+  if (li) openHistory({ pay: li.dataset.key });
+});
 // 페이지 안에서 달 넘기기: 화살표나 좌우로 밀기 (달이 바뀌면 뒤의 내역 화면도 같은 달이 된다). 전체 기간에서는 넘기지 않는다
-const histMove = (step) => { if (hist.all) return; move(step); playIn($('h-list'), step > 0 ? 'from-right' : 'from-left'); };
+const histMove = (step) => { if (hist.all || hist.range) return; move(step); playIn($('h-list'), step > 0 ? 'from-right' : 'from-left'); };
 $('h-prev').onclick = () => histMove(-1);
 $('h-next').onclick = () => histMove(1);
 {
@@ -620,7 +634,7 @@ function renderStats(period, out, yearView) {
   outs.forEach((i) => (byPay[PAY[i.pay] ? i.pay : 'none'] += i.amount));   // 결제수단별은 돈이 나간 방식이라 정산을 빼지 않는다 (카드 값과 맞추려고)
   // 결제수단이 한 종류뿐이면 "카드 100%"가 되어 정보가 없으므로, 두 종류 이상일 때만 보여준다
   $('pay-wrap').hidden = new Set(outs.map((i) => (PAY[i.pay] ? i.pay : 'none'))).size < 2;
-  $('pay-stats').innerHTML = splitBar([...Object.keys(PAY), 'none'].map((k) => ({ label: PAY[k] || '미지정', amt: byPay[k], color: PAY_COLORS[k] })), Object.values(byPay).reduce((s, v) => s + v, 0), showNet && settleTotal ? '정산은 빼지 않은 값이에요 (카드 값과 맞추려고)' : '');
+  $('pay-stats').innerHTML = splitBar([...Object.keys(PAY), 'none'].map((k) => ({ label: PAY[k] || '미지정', amt: byPay[k], color: PAY_COLORS[k], key: k })), Object.values(byPay).reduce((s, v) => s + v, 0), showNet && settleTotal ? '정산은 빼지 않은 값이에요 (카드 값과 맞추려고)' : '');
 
   // 소비 평가별 합계 (평가를 한 번도 고르지 않았으면 이 영역 자체를 보이지 않는다)
   const byMood = { need: 0, want: 0, regret: 0, none: 0 };

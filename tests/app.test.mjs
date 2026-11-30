@@ -267,6 +267,46 @@ test('카테고리 자동 분류: 공과금 출금(전기·가스·수도·난�
   app.setItems([]);
   for (const n of ['한국전력공사', '한전', '테스트도시가스', '상수도사업본부', '테스트지역난방공사', '아파트관리비']) assert.equal(app.ctx.guessCategory(n), '고정비', n);
 });
+test('카테고리 자동 분류: 전각 글자(ＫＦＣ, ２)와 한글로 찍힌 편의점, 흔한 가게', () => {
+  app.setItems([]);
+  const g = (n) => app.ctx.guessCategory(n);
+  for (const n of ['ＫＦＣ테스트점', '주식회사 케이에프씨', '롯데리아 테스트점', '맘스터치 테스트점', '지에스25 테스트점', '테스트소바&해물칼국', '차이나테스트', '테스트반점', '테스트매점２ 국수'])
+    assert.equal(g(n), '식비', n);
+  assert.equal(g('테스트제과점'), '카페/간식');
+  assert.equal(g('번개장터'), '쇼핑');
+  assert.equal(g('AK PLAZA 테스트'), '쇼핑');
+  assert.equal(g('구글페이먼트코리아'), '문화/여가');
+  assert.equal(g('HOYOVERSE'), '문화/여가');
+  assert.equal(g('ANTHROPIC CLAUDE'), '구독');
+});
+test('외화 결제: 원화 금액 없이 외화만 있는 승인 알림을 읽고, 원화 금액은 비워 둔다', () => {
+  const p = (t) => { const r = parse(t); return r && `${r.fx}|${r.amount}|${r.merchant}|${r.date} ${r.time}`; };
+  assert.equal(p(stamp('11:27') + '우리카드 해외승인\nUSD22.22\n11/03 11:26\nTESTSHOP* CLAUDE'), 'USD 22.22|0|TESTSHOP* CLAUDE|2026-11-03 11:26');
+  assert.equal(p(stamp('11:21') + '테스트카드 해외승인 USD 5.46 11/03 11:20 TESTGAME'), 'USD 5.46|0|TESTGAME|2026-11-03 11:20');
+  assert.equal(p(stamp('11:21') + '해외결제 JPY 1,200 11/03 11:20 테스트상점'), 'JPY 1,200|0|테스트상점|2026-11-03 11:20');
+  assert.equal(p(stamp('11:21') + '[해외승인] US$9.99\n11/03 11:20\nTESTAPP'), 'USD 9.99|0|TESTAPP|2026-11-03 11:20');
+  // 원화 금액이 있으면 지금처럼 원화로 읽는다 (외화 표시는 없다)
+  assert.equal(parse(stamp('11:21') + '우리카드 해외승인 7,200원 11/03 11:20 TESTGAME').fx, undefined);
+  // 승인·결제가 아닌 외화 글은 읽지 않는다
+  assert.equal(parse(stamp('11:21') + '오늘 환율 USD 1,350 11/03 11:20'), null);
+});
+test('외화 결제: 확인 창에서 원화 금액을 넣기 전엔 체크되지 않고, 넣은 뒤 메모에 외화 금액이 남으며, 같은 알림은 이미 있어요', () => {
+  const t = stamp('11:27') + '우리카드 해외승인\nUSD22.22\n11/03 11:26\nTESTSHOP';
+  app.setItems([]);
+  app.ctx.analyzeSms(t);
+  assert.deepEqual([app.run('smsRows[0].status'), app.run('smsRows[0].include')], ['new', false]);
+  app.run('smsRows[0].amount = 29983');
+  const item = app.run('smsItem(smsRows[0], 1)');
+  assert.deepEqual([item.amount, item.memo, item.pay], [29983, 'TESTSHOP (USD 22.22)', 'card']);
+  app.setItems([item]);
+  app.ctx.analyzeSms(t);
+  assert.equal(app.run('smsRows[0].status'), 'dup');
+});
+test('1원 인증 입금은 기본으로 넣지 않는다 (체크하면 넣을 수 있고, 이자 같은 큰 입금은 그대로)', () => {
+  const rows = (t) => { app.setItems([]); app.ctx.analyzeSms(t); return Array.from(app.run('smsRows')).map((r) => `${r.amount}:${r.include}`); };
+  assert.deepEqual(rows(stamp('10:05') + '[입금] 테스트인 1원 11/03 10:05'), ['1:false']);
+  assert.deepEqual(rows(stamp('09:26') + '[입금] 예금결산 144원 11/03 09:26'), ['144:true']);
+});
 test('카테고리 자동 분류: 의원 없이 진료과 이름만 찍혀도 의료 (피부과는 미용이 아니다)', () => {
   app.setItems([]);
   for (const n of ['연세피부과', '강남피부과의원', '밝은안과', '바른내과', '튼튼정형외과', '맑은이비인후과', '우리소아청소년과', '하늘산부인과',
@@ -274,7 +314,7 @@ test('카테고리 자동 분류: 의원 없이 진료과 이름만 찍혀도 �
   assert.equal(app.ctx.guessCategory('미소피부클리닉'), '미용/관리');   // 피부관리실도 쓰는 이름
   assert.equal(app.ctx.guessCategory('테스트피부관리'), '미용/관리');
   assert.equal(app.ctx.guessCategory('테스트청과'), '장보기');          // '○○과'로 끝나도 의료가 아니다
-  assert.equal(app.ctx.guessCategory('테스트제과'), '기타');
+  assert.equal(app.ctx.guessCategory('테스트제과'), '카페/간식');      // 제과점은 간식 (의료가 아니다)
 });
 test('고정지출 알림 이름: 백업 복원 때 앞뒤 공백을 떼고, 비어 있으면 버린다', () => {
   const st = loadStore();

@@ -42,6 +42,7 @@ render();
 refreshNp();
 pullPending().then(autoBackup);
 checkUpdate();
+setTimeout(offerAlertMode, 1500);   // 업데이트 안내 같은 창과 겹치지 않게 조금 뒤에
 if (NP) NP.addListener('queued', () => pullPending());   // 앱이 열려 있을 때 새 결제 알림이 오면 바로 반영
 
 // 저장된 데이터를 읽지 못했다면 첫 화면에서 알린다

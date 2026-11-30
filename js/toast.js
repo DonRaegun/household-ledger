@@ -1,5 +1,5 @@
 // 토스트 알림
-// ---- 토스트: 화면 위쪽에 잠깐 떠서 방금 무엇이 들어갔는지 보여 주고 저절로 사라진다 ----
+// ---- 토스트: 아래 탭 바로 위에 잠깐 떠서 방금 무엇이 들어갔는지 보여 주고 저절로 사라진다 ----
 const TOAST_MS = 8000;
 const toast = { kind: '', ids: [], timer: 0, onUndo: null };
 const freshIds = new Set();   // 방금 들어온 내역 (목록에서 잠깐 반짝인다)
@@ -11,6 +11,7 @@ function describeItems(ids) {
 function hideToast() {
   clearTimeout(toast.timer);
   $('toast').hidden = true;
+  document.body.classList.remove('toasting');   // + 버튼을 제자리로
   $('toast').style.transform = $('toast').style.opacity = '';   // 밀어서 치운 뒤 다음 토스트가 제자리에서 뜨게
   toast.ids = [];
   toast.onUndo = null;
@@ -29,6 +30,9 @@ function showToast(kind, ids, { title, detail = '', undo = false, merge = false,
   $('toast-undo').hidden = !(undo && (toast.ids.length || onUndo));
   el.hidden = false;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');   // 나타나는 동작을 처음부터 다시 재생
+  // 토스트가 아래에 떠 있는 동안 + 버튼을 그 위로 올려서 가리지 않게 한다 (토스트 높이만큼)
+  document.body.style.setProperty('--toast-h', `${el.offsetHeight + 12}px`);
+  document.body.classList.add('toasting');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(hideToast, TOAST_MS);
   setTimeout(() => ids.forEach((id) => freshIds.delete(id)), 4500);

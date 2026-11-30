@@ -109,6 +109,7 @@ function normSettings(s) {
     npDismissed: s.npDismissed === true,   // '결제 알림 자동 읽기를 켜세요' 안내를 닫았는지
     theme: ['auto', 'light', 'dark'].includes(s.theme) ? s.theme : 'auto',   // 화면 모드: 폰 설정을 따라감 / 밝게 / 어둡게
     autoApply: s.autoApply !== false,      // 확실한 결제 알림을 확인 없이 가계부에 넣을지 (기본: 켬)
+    alertAsked: s.alertAsked === true,     // 예전 고정지출에 '결제 알림이 와요'를 켤지 한 번 물었는지
     lastBackup: typeof s.lastBackup === 'string' && DATE_RE.test(s.lastBackup) ? s.lastBackup : '',
     backupSnooze: typeof s.backupSnooze === 'string' && DATE_RE.test(s.backupSnooze) ? s.backupSnooze : '',
     lastPay: PAY[s.lastPay] ? s.lastPay : 'card',

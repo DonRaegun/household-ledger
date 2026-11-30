@@ -9,7 +9,8 @@ $('h-scope').addEventListener('click', (e) => {
 $('h-chips').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-chip]');
   if (!b) return;
-  if (b.dataset.chip === 'mood') hist.mood = null;   // 통계에서 연 소비 평가 칩: 누르면 풀린다
+  if (b.dataset.chip === 'mood') hist.mood = null;   // 통계에서 연 소비 평가·결제수단 칩: 누르면 풀린다
+  else if (b.dataset.chip === 'pay') hist.pay = null;
   else hist.cat = b.dataset.chip || null;
   histRedraw();
 });

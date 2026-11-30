@@ -14,7 +14,10 @@ function renderSms() {
     top.className = 'sms-top';
     const cb = document.createElement('input');
     cb.type = 'checkbox'; cb.checked = r.include; cb.disabled = r.status === 'offset' || r.status === 'missing';
-    cb.onchange = () => { r.include = cb.checked; renderSms(); };
+    cb.onchange = () => {
+      if (r.fx && !r.amount && cb.checked) { cb.checked = false; el.querySelector('.sms-krw input').focus(); return; }   // 외화 결제는 원화 금액부터
+      r.include = cb.checked; renderSms();
+    };
     const when = document.createElement('span');
     when.className = 'when';
     when.textContent = `${Number(r.date.slice(5, 7))}/${Number(r.date.slice(8))} ${r.time}`;
@@ -24,15 +27,42 @@ function renderSms() {
     const amt = document.createElement('b');
     const plus = r.cancel || r.type === 'in';   // 취소와 입금은 돈이 들어오는 쪽
     amt.className = plus ? 'in' : 'out';
-    amt.textContent = (plus ? '+' : '-') + won(r.amount);
+    const showAmt = () => { amt.textContent = r.fx ? `-${r.fx}${r.amount ? ` · ${won(r.amount)}` : ''}` : (plus ? '+' : '-') + won(r.amount); };
+    showAmt();
     top.append(cb, when, tag, amt);
     el.appendChild(top);
+    if (r.fx && r.status === 'new') {   // 외화 결제: 환율을 모르니 카드 앱·명세서의 원화 금액을 넣게 한다. 넣으면 체크된다
+      const box = document.createElement('div');
+      box.className = 'sms-krw';
+      box.innerHTML = '<p class="sms-target"></p><div class="money"><input type="text" inputmode="numeric" placeholder="원화 금액" aria-label="원화 금액"><span class="unit" aria-hidden="true">원</span></div>';
+      box.querySelector('p').textContent = `${r.fx} 해외 결제예요. 카드 앱이나 명세서에 나온 원화 금액을 넣으면 반영돼요.`;
+      const inp = box.querySelector('input');
+      if (r.amount) inp.value = r.amount.toLocaleString('ko-KR');
+      inp.oninput = () => {
+        r.amount = Number(inp.value.replace(/\D/g, '')) || 0;
+        inp.value = r.amount ? r.amount.toLocaleString('ko-KR') : '';
+        r.include = r.amount > 0; cb.checked = r.include;
+        el.classList.toggle('off', !r.include);
+        showAmt(); syncSmsAdd();
+      };
+      el.appendChild(box);
+    }
     if (r.status === 'fixed') {   // 체크하지 않으면 고정지출과 합치고, 체크하면 따로 넣는다
       const d = r.dupOf, q = document.createElement('div');
       q.className = 'sms-target warn';
       q.textContent = r.include ? `고정지출 '${d.memo}'와 다른 결제로 따로 넣어요.`
         : `고정지출 '${d.memo}' ${won(d.amount)}과 합쳐요(${d.amount !== r.amount ? '금액이 달라요' : '처음 보는 이름이에요'}). 다른 결제면 체크하세요.`;
       el.appendChild(q);
+    }
+    if ((r.status === 'dup' || r.status === 'again') && !r.include) {
+      // 이미 있는 결제: 가계부의 어느 내역과 같은지 보여 준다 (알림의 가맹점과 직접 적은 메모가 달라서 알아보기 어렵다)
+      const d = r.dupOf, q = document.createElement('div');
+      q.className = 'sms-target';
+      const when = d ? `${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8))}${d.time ? ' ' + d.time : ''}` : '';
+      q.textContent = r.status === 'again' ? '위에 같은 알림이 있어서 한 번만 넣어요.'
+        : d && d.fixedId && !d.smsKey ? `고정지출 '${d.memo}'(${when})과 같은 결제라 합쳐요.`
+        : d ? `가계부의 '${stripInst(d.memo) || d.category}' ${when} ${won(d.amount)}과 같은 결제예요. 따로 넣으려면 체크하세요.` : '';
+      if (q.textContent) el.appendChild(q);
     }
     if (r.status === 'new' || r.status === 'dup' || r.status === 'fixed' || r.status === 'again') {
       const edit = document.createElement('div');
@@ -45,6 +75,8 @@ function renderSms() {
       sel.innerHTML = CATEGORIES[r.type === 'in' ? 'in' : 'out'].map((c) => `<option>${c}</option>`).join('');
       sel.value = r.category;
       sel.onchange = () => { r.category = sel.value; };
+      // 넣지 않는 줄(이미 있음·같은 알림)은 고칠 일이 없으니 읽기만. 체크해서 따로 넣을 때 고칠 수 있다
+      if ((r.status === 'dup' || r.status === 'again') && !r.include) { name.readOnly = true; sel.disabled = true; }
       edit.append(name, sel);
       el.appendChild(edit);
     } else {
@@ -69,6 +101,9 @@ function renderSms() {
     }
     box.appendChild(el);
   });
+  syncSmsAdd();
+}
+function syncSmsAdd() {
   const n = smsRows.filter((r) => r.include || r.status === 'fixed').length;   // 고정지출 확인 줄은 체크를 안 해도 합치기로 반영된다
   $('sms-add').textContent = n ? `${n}건 반영` : '반영';
   $('sms-add').disabled = !n;
@@ -105,6 +140,7 @@ $('sms-add').onclick = () => {
       return;
     }
     if (r.status === 'remove') { items = items.filter((i) => i !== r.target); removed++; return; }
+    if (!(r.amount > 0)) return;   // 원화 금액을 넣지 않은 외화 결제는 넣지 않는다
     const id = Date.now() + n;
     addedIds.push(id);
     items.push(smsItem(r, id));

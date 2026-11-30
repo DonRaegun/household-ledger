@@ -6,7 +6,10 @@ const FX = window.Capacitor && window.Capacitor.isNativePlatform && window.Capac
   ? window.Capacitor.Plugins.FileExport : null;
 function download(name, text, type) {
   if (FX) {
-    FX.exportFile({ name, text, mime: type.split(';')[0], view: type.startsWith('text/calendar') })
+    const view = type.startsWith('text/calendar');   // 캘린더 파일은 공유 창 대신 캘린더 앱으로 연다
+    // 공유 창에서 'text/…' 종류는 카카오톡 같은 앱이 파일이 아니라 글로 붙여 넣는다(CSV가 텍스트로 가던 문제). 그래서 파일로 넘긴다
+    const mime = !view && type.startsWith('text/') ? 'application/octet-stream' : type.split(';')[0];
+    FX.exportFile({ name, text, mime, view })
       .catch(() => notify('파일을 내보내지 못했어요.'));
     return;
   }

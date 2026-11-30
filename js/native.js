@@ -26,10 +26,11 @@ const pendingText = (p) => `[알림 ${alertStamp(p.postTime)}]\n${p.text}`;
 function autoApplyPending() {
   if (!NP || !settings.autoApply || !pending.length || $('sdlg').open) return;   // 확인 창을 보는 중에는 건드리지 않는다
   analyzeSms(pending.map(pendingText).join('\n'));
-  const sure = smsRows.filter((r) => r.status === 'new' && !r.cancel && !r.review && (r.timeTrusted || r.bank) && r.merchant && r.amount > 0);
+  const sure = smsRows.filter((r) => r.status === 'new' && !r.cancel && !r.review && !tinyIn(r) && (r.timeTrusted || r.bank) && r.merchant && r.amount > 0);
+  const tiny = smsRows.filter((r) => r.status === 'new' && tinyIn(r));   // 1원 인증 입금 같은 것: 넣지 않고 대기 목록에서도 지운다
   // 이미 가계부에 있거나 같은 결제가 한 번 더 온 알림. 금액이 다른 고정지출 짝('fixed')은 넣지 않고 확인 대기로 남긴다
   const known = smsRows.filter((r) => r.status === 'dup' || r.status === 'again');
-  if (!sure.length && !known.length) return;
+  if (!sure.length && !known.length && !tiny.length) return;
   // 고정지출이 먼저 넣은 내역과 합쳐지는 경우: 실제 결제로 맞춘다 (mergeFixedSms)
   for (const r of known) {
     const d = r.dupOf;
@@ -38,7 +39,7 @@ function autoApplyPending() {
   const added = sure.map((r, n) => ({ ...smsItem(r, Date.now() + n), auto: true }));
   items.push(...added);
   // 넣은 것, 이미 있던 것, 같은 알림이 반복된 것만 대기 목록에서 지운다 (나머지는 확인 대기)
-  const done = new Set([...sure, ...known].map(smsKey));
+  const done = new Set([...sure, ...known, ...tiny].map(smsKey));
   pending = pending.filter((p) => { const e = parseSms(pendingText(p)); return !e || !done.has(smsKey(e)); });
   save(); savePending(); saveSettings();   // 고정지출이 배운 알림 이름도 저장
   if (added.length) {
@@ -107,3 +108,16 @@ async function refreshNp() {
   render();
 }
 $('np-open').onclick = () => { if (NP) NP.openSettings(); };
+
+// '결제 알림이 와요'(2.19.3)가 생기기 전에 만든 고정지출은 꺼져 있어서, 안드로이드 앱에서 한 번만 모두 켤지 묻는다
+function offerAlertMode() {
+  const off = settings.fixed.filter((f) => !f.alert);
+  if (!NP || settings.alertAsked || !off.length || document.querySelector('dialog[open]')) return;   // 다른 창이 열려 있으면 다음에 묻는다
+  const names = off.slice(0, 4).map((f) => f.name).join(', ') + (off.length > 4 ? ` 외 ${off.length - 4}개` : '');
+  ask(`고정지출(${names})에 "결제 알림이 와요"를 켤까요?\n켜면 날짜에 내역을 따로 넣지 않고 들어온 결제 알림에 표시만 해서, 같은 결제가 두 번 들어가지 않아요. 알림이 안 오는 결제(현금 등)는 고정지출 창에서 다시 끌 수 있어요.`, { yes: '모두 켜기', no: '그대로 두기' })
+    .then((yes) => {
+      if (yes) off.forEach((f) => { f.alert = true; });
+      settings.alertAsked = true;
+      saveSettings(); render();
+    });
+}

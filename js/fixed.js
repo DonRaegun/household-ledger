@@ -98,7 +98,7 @@ function cardInfo() {
     .reduce((s, i) => s + i.amount, 0);
   const days = Math.round((due - t) / 86400000);
   return {
-    amount,
+    amount, from: f, to: e,   // 누르면 이 기간의 카드 내역을 연다
     when: days === 0 ? '오늘' : `D-${days}`,
     dateText: `${due.getMonth() + 1}월 ${due.getDate()}일`,
     period: `${from.getMonth() + 1}/${from.getDate()}~${to.getMonth() + 1}/${to.getDate()}`,
