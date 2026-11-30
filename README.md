@@ -7,10 +7,11 @@ HTML, CSS, JavaScript만으로 만들었고 빌드 과정이 없어요. 모바�
 ## 화면
 
 <p>
-  <img src="docs/images/home.png" alt="내역 목록" width="190">
-  <img src="docs/images/record.png" alt="내역 추가" width="190">
-  <img src="docs/images/sms.png" alt="문자로 입력" width="190">
-  <img src="docs/images/stats.png" alt="통계" width="190">
+  <img src="docs/images/home.png" alt="내역 목록" width="150">
+  <img src="docs/images/record.png" alt="내역 추가" width="150">
+  <img src="docs/images/sms.png" alt="문자로 입력" width="150">
+  <img src="docs/images/stats.png" alt="통계" width="150">
+  <img src="docs/images/search.png" alt="내역 보기와 찾기(식비만 거른 모습)" width="150">
 </p>
 
 화면 속 내역은 모두 설명용 가짜 데이터예요.
