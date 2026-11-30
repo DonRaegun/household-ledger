@@ -149,10 +149,10 @@ function openFixed(f) {
 }
 $('fixed-add').onclick = () => openFixed();
 $('fcancel').onclick = () => $('fdlg').close();
-$('fform').addEventListener('submit', () => {
+$('fform').addEventListener('submit', (e) => {
   const amount = Number($('famount').value.replace(/\D/g, ''));
   const name = $('fname').value.trim();
-  if (!amount || !name) return;
+  if (!amount || !name) { e.preventDefault(); $(name ? 'famount' : 'fname').focus(); return; }   // 창을 닫지 않고 빈 칸으로
   const data = {
     name, amount, category: fKind() === fKindOf && fFromCategory ? fFromCategory : FKIND[fKind()].category,
     pay: document.querySelector('input[name=fpay]:checked').value,

@@ -321,9 +321,10 @@ $('more-btn').onclick = () => setMore(!$('more-wrap').classList.contains('open')
 $('more').addEventListener('change', updateMoreSum);
 $('more').addEventListener('input', updateMoreSum);
 
-$('form').addEventListener('submit', () => {
+$('form').addEventListener('submit', (e) => {
   const amount = Number($('amount').value.replace(/\D/g, ''));
-  if (!amount) return;
+  // 0원은 저장하지 않는다. 창이 그냥 닫히면 입력한 것이 말없이 사라지니, 창을 그대로 두고 금액 칸으로 돌아간다
+  if (!amount) { e.preventDefault(); $('amount').focus(); return; }
   const type = document.querySelector('input[name=type]:checked').value;
   const payEl = document.querySelector('input[name=pay]:checked');
   const data = {
