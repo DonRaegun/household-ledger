@@ -154,6 +154,7 @@ let statsMode = 'month';   // 'month' | 'year'
 let statsNet = true;       // 통계를 실지출(정산을 뺀 값)로 볼지, 총 지출로 볼지 (도넛 가운데를 누르면 바뀐다)
 let statsHasSettle = false;   // 지금 보는 기간에 정산이 있는지 (있을 때만 위 전환이 의미가 있다)
 let selCat = null;         // 도넛에서 선택한 카테고리
+let selCatLift = false;    // 도넛에서 골랐으면 그 묶음을 목록 맨 위로 올린다 (목록에서 눌렀으면 그 자리에서 펼친다)
 let selDay = null;         // 달력에서 선택한 날짜
 let editing = null;
 let fEditing = null;

@@ -677,6 +677,8 @@ h2 { line-height: 1.4; }
 #stats .subs .ico svg { width: 17px; height: 17px; }
 #stats .subs em { flex: 1; font-size: 14px; }
 #stats .subs b { font-size: 14px; }
+#stats .subs li.link { cursor: pointer; }
+#stats .subs li.link::after { content: '›'; margin-left: 8px; font-size: 18px; line-height: 1; color: var(--sub); }   /* 누르면 그 카테고리 내역이 열린다 */
 
 /* ---- 결제수단·소비 평가: 100% 막대 한 줄 ---- */
 #pay-stats > li.split, #mood-stats > li.split { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 15px; }

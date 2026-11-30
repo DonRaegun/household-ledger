@@ -12,13 +12,14 @@ function playIn(el, cls) {
 const activePane = () => tab === 'list' ? $(listMode === 'cal' ? 'view-cal' : 'list-wrap') : $('view-' + tab);
 
 // ---- 공통 이벤트 ----
-function toggleCat(cat) {
+function toggleCat(cat, lift) {
   selCat = selCat === cat ? null : cat;
+  selCatLift = lift;
   render();
 }
 $('donut').addEventListener('click', (e) => {
   const s = e.target.closest('.slice');
-  if (s) toggleCat(s.dataset.cat);
+  if (s) toggleCat(s.dataset.cat, true);   // 그래프에서 고르면 목록 맨 위로 올려 그래프 바로 아래에 보인다
   else {
     const b = $('donut').getBoundingClientRect();
     const inHole = Math.hypot(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2)) < b.width * 0.28;
@@ -36,8 +37,15 @@ document.addEventListener('click', (e) => {
   render();
 });
 $('stats').addEventListener('click', (e) => {
+  const sub = e.target.closest('li[data-sub]');
+  if (sub) { openHistory({ cat: sub.dataset.sub }); return; }   // 펼친 작은 카테고리: 그 카테고리 지출만 이전 내역 화면으로
   const li = e.target.closest('li[data-cat]');
-  if (li) toggleCat(li.dataset.cat);
+  if (!li) return;
+  // 목록에서 누르면 그 자리에서 펼친다. 위에 펼쳐 있던 묶음이 접히며 누른 줄이 밀리지 않게, 누른 줄의 화면 위치를 그대로 둔다
+  const top = li.getBoundingClientRect().top;
+  toggleCat(li.dataset.cat, false);
+  const now = $('stats').querySelector(`li[data-cat="${CSS.escape(li.dataset.cat)}"]`);
+  if (now) window.scrollBy(0, now.getBoundingClientRect().top - top);
 });
 $('year-bars').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-m]');

@@ -201,7 +201,13 @@ function renderList(month) {
 }
 
 // 이전 내역 창: 보고 있는 그 달의 내역 전체를 날짜별로 보여 준다
-let histMode = null;   // null: 이전 내역(그 달 전체), { mood }: 통계에서 연 소비 평가별 지출 목록
+let histMode = null;   // null: 이전 내역(그 달 전체), { mood }: 통계에서 연 소비 평가별 지출 목록, { cat }: 통계에서 연 작은 카테고리 지출 목록
+function openHistory(mode) {
+  histMode = mode;
+  renderHistory();
+  $('hdlg').showModal();
+  $('h-list').scrollTop = 0;
+}
 function renderHistory() {
   const yearView = !!histMode && tab === 'stats' && statsMode === 'year';
   const col = (label, text, cls = '') => `<div class="${cls}"><small>${label}</small><b>${text}</b></div>`;
@@ -209,14 +215,18 @@ function renderHistory() {
   const list = $('h-list');
   list.innerHTML = '';
   let shown;
-  if (histMode) {   // 통계의 소비 평가 줄을 눌러 연 목록: 그 기간(월별은 그 달, 연별은 그 해)에서 그 평가의 지출만
-    const base = items.filter((i) => i.type === 'out' && i.date.startsWith(yearView ? cur.getFullYear() + '-' : ym(cur)))
-      .filter((i) => (histMode.mood === 'none' ? !MOODS[i.mood] : i.mood === histMode.mood)).sort(byNewest);
-    const label = histMode.mood === 'none' ? '평가하지 않은 지출' : `${MOODS[histMode.mood]} 지출`;
+  if (histMode) {   // 통계에서 소비 평가 줄이나 작은 카테고리를 눌러 연 목록: 그 기간(월별은 그 달, 연별은 그 해)의 그 지출만
+    const prefix = yearView ? cur.getFullYear() + '-' : ym(cur);
+    const { mood, cat } = histMode;
+    const pick = cat ? (i) => catName(i.category) === cat : mood === 'none' ? (i) => !MOODS[i.mood] : (i) => i.mood === mood;
+    const base = items.filter((i) => i.type === 'out' && i.date.startsWith(prefix)).filter(pick).sort(byNewest);
+    const label = cat ? `${cat} 지출` : mood === 'none' ? '평가하지 않은 지출' : `${MOODS[mood]} 지출`;
     const sum = base.reduce((s, i) => s + i.amount, 0);
+    // 이 카테고리로 정한 정산(더치페이로 돌려받은 돈)이 있으면 알린다. 통계의 실지출 보기는 그만큼 뺀 값이라 합계와 다를 수 있다
+    const settle = cat ? items.filter((i) => i.type === 'in' && i.category === '정산' && i.forCat === cat && i.date.startsWith(prefix)).reduce((s, i) => s + i.amount, 0) : 0;
     $('h-title').textContent = yearView ? `${cur.getFullYear()}년` : `${cur.getFullYear()}년 ${cur.getMonth() + 1}월`;
     $('h-sum').innerHTML = base.length
-      ? `<span class="hs-n">${label} · ${base.length}건</span><div class="hs-cols">${col('합계', won(sum), histMode.mood === 'regret' ? 'o' : '')}</div>`
+      ? `<span class="hs-n">${label} · ${base.length}건</span><div class="hs-cols">${col('합계', won(sum), mood === 'regret' ? 'o' : '')}</div>${settle ? `<span class="hs-note">정산으로 ${won(settle)}을 돌려받았어요 (합계에서 빼지 않았어요)</span>` : ''}`
       : `${label}이 없어요.`;
     shown = base;
   } else {
@@ -237,17 +247,13 @@ function renderHistory() {
     list.appendChild(itemEl(i));   // 눌러서 수정·삭제하면 저장 뒤 render()가 이 목록도 다시 그린다
   }
 }
-$('hist-open').onclick = () => { histMode = null; renderHistory(); $('hdlg').showModal(); $('h-list').scrollTop = 0; };
+$('hist-open').onclick = () => openHistory(null);
 $('h-close').onclick = () => $('hdlg').close();
 $('hdlg').addEventListener('close', () => { histMode = null; });
 // 통계의 소비 평가 줄(필수·선택·후회·미분류)을 누르면 그 평가의 지출 목록이 페이지로 열린다
 $('mood-stats').addEventListener('click', (e) => {
   const li = e.target.closest('li[data-key]');
-  if (!li) return;
-  histMode = { mood: li.dataset.key };
-  renderHistory();
-  $('hdlg').showModal();
-  $('h-list').scrollTop = 0;
+  if (li) openHistory({ mood: li.dataset.key });
 });
 // 페이지 안에서 달 넘기기: 화살표나 좌우로 밀기 (달이 바뀌면 뒤의 내역 화면도 같은 달이 된다)
 const histMove = (step) => { move(step); playIn($('h-list'), step > 0 ? 'from-right' : 'from-left'); };
@@ -539,8 +545,8 @@ function renderStats(period, out, yearView) {
   const stats = $('stats');
   stats.innerHTML = '';
   if (!rows.length) stats.innerHTML = '<li class="plain">지출 내역이 없어요.</li>';
-  // 도넛에서 고른 묶음은 선택된 동안만 목록 맨 위로 올려서, 아래로 스크롤하지 않아도 바로 보이게 한다
-  const ordered = selCat ? [rows.find(([c]) => c === selCat), ...rows.filter(([c]) => c !== selCat)] : rows;
+  // 도넛에서 고른 묶음은 선택된 동안만 목록 맨 위로 올려서, 아래로 스크롤하지 않아도 바로 보이게 한다 (목록에서 누른 것은 제자리)
+  const ordered = selCat && selCatLift ? [rows.find(([c]) => c === selCat), ...rows.filter(([c]) => c !== selCat)] : rows;
   for (const [cat, amt] of ordered) {
     const li = document.createElement('li');
     li.dataset.cat = cat;
@@ -559,7 +565,9 @@ function renderStats(period, out, yearView) {
       ul.className = 'subs';
       for (const [c, a] of subs) {
         const s = document.createElement('li');
-        s.innerHTML = '<span class="ico"></span><em></em><span class="r"><b></b><small class="delta"></small></span>';
+        s.dataset.sub = c;   // 누르면 이 카테고리 지출만 이전 내역 화면으로 연다
+        s.className = 'link';
+        s.innerHTML ='<span class="ico"></span><em></em><span class="r"><b></b><small class="delta"></small></span>';
         s.querySelector('.ico').innerHTML = catIcon(c);
         s.querySelector('.ico').style.setProperty('--c', groupColor(cat));
         s.querySelector('em').textContent = `${c} (${Math.round((a / amt) * 100)}%)`;
