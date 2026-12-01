@@ -84,11 +84,19 @@ function cardPeriod(due) {
     to: new Date(y, m, clampDay(y, m, s - 1)),
   };
 }
+const dueOf = (y, m) => new Date(y, m, clampDay(y, m, settings.cardDay));   // m이 12나 -1이어도 Date가 해를 넘겨 준다
+// 출금일 due에 빠지는 사용 기간을 내역 보기의 기간으로. 출금월을 적어 명세서와 맞춰 보기 쉽게 하고, step으로 한 달씩 옮긴다
+function cardRange(due, step = 0) {
+  if (step) due = dueOf(due.getFullYear(), due.getMonth() + step);
+  const { from, to } = cardPeriod(due);
+  const md = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+  const y = due.getFullYear() !== new Date().getFullYear() ? `${due.getFullYear()}년 ` : '';
+  return { from: ymd(from), to: ymd(to), due, label: `${y}${due.getMonth() + 1}월 출금 · ${md(from)}~${md(to)}` };
+}
 function cardInfo() {
   if (!settings.cardDay) return null;
   const now = new Date();
   const t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const dueOf = (y, m) => new Date(y, m, clampDay(y, m, settings.cardDay));
   let due = dueOf(t.getFullYear(), t.getMonth());
   if (due < t) due = dueOf(t.getFullYear(), t.getMonth() + 1);
   const { from, to } = cardPeriod(due);
@@ -98,7 +106,7 @@ function cardInfo() {
     .reduce((s, i) => s + i.amount, 0);
   const days = Math.round((due - t) / 86400000);
   return {
-    amount, from: f, to: e,   // 누르면 이 기간의 카드 내역을 연다
+    amount, from: f, to: e, due,   // 누르면 이 기간의 카드 내역을 연다
     when: days === 0 ? '오늘' : `D-${days}`,
     dateText: `${due.getMonth() + 1}월 ${due.getDate()}일`,
     period: `${from.getMonth() + 1}/${from.getDate()}~${to.getMonth() + 1}/${to.getDate()}`,

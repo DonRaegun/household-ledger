@@ -108,7 +108,7 @@ function renderExtras() {
     box.querySelector('small').textContent = `${info.period} 사용분`;
     box.querySelector('b').textContent = `예정 ${won(info.amount)}`;
     // 누르면 예정액에 들어간 카드 결제(그 사용 기간)를 내역 보기로 연다. 예정액이 이상해 보일 때 바로 확인하려고
-    box.onclick = () => openHistory({ from: 'list', pay: 'card', range: { from: info.from, to: info.to, label: `카드 ${info.period} 사용분` } });
+    box.onclick = () => openHistory({ from: 'list', pay: 'card', range: cardRange(info.due) });
   }
 
   // 백업 안내: 한 번도 백업하지 않았는데 내역이 쌓였거나, 마지막 백업이 오래됐을 때만.
@@ -205,7 +205,7 @@ function renderList(month) {
 // 내역 보기 화면: 보고 있는 달(통계 연별에서 열면 그 해)이나 전체 기간의 내역을 날짜별로 보여 주고, 검색어·카테고리 칩으로 거른다.
 // 들어오는 길: '이전 내역 보기'(그 달 전체), 내역 탭의 돋보기(검색 칸에 커서), 통계의 작은 카테고리·결제수단·소비 평가 줄(그 칩이 켜진 채)
 const SEARCH_MAX = 300;   // 전체 기간에서 찾을 때 한 번에 보여 줄 최대 건수
-// range: 달 대신 정해진 기간({ from, to, label }), 홈의 카드 출금 예정을 눌러 그 사용 기간을 볼 때
+// range: 달 대신 정해진 기간({ from, to, label, due }), 홈의 카드 출금 예정을 눌러 그 사용 기간을 볼 때 (화살표는 카드 기간을 한 달씩 옮긴다)
 let hist = { from: 'list', q: '', all: false, cat: null, mood: null, pay: null, range: null };
 function openHistory(opt = {}) {
   hist = { from: opt.from || (opt.cat || opt.mood || opt.pay ? 'stats' : 'list'), q: '', all: false,
@@ -226,7 +226,7 @@ function renderHistory() {
   const prefix = yearView ? cur.getFullYear() + '-' : ym(cur);
   const period = range ? range.label : yearView ? `${cur.getFullYear()}년` : `${cur.getFullYear()}년 ${cur.getMonth() + 1}월`;
   $('h-title').textContent = hist.all ? '전체 기간' : period;
-  $('h-prev').style.visibility = $('h-next').style.visibility = hist.all || range ? 'hidden' : '';
+  $('h-prev').style.visibility = $('h-next').style.visibility = hist.all || (range && !range.due) ? 'hidden' : '';
   document.querySelectorAll('#h-scope button').forEach((b) => {
     b.classList.toggle('active', (b.dataset.all === '1') === hist.all);
     if (b.dataset.all === '0') b.textContent = range ? '이 기간' : yearView ? '그 해' : '이 달';
@@ -292,7 +292,13 @@ $('pay-stats').addEventListener('click', (e) => {
   if (li) openHistory({ pay: li.dataset.key });
 });
 // 페이지 안에서 달 넘기기: 화살표나 좌우로 밀기 (달이 바뀌면 뒤의 내역 화면도 같은 달이 된다). 전체 기간에서는 넘기지 않는다
-const histMove = (step) => { if (hist.all || hist.range) return; move(step); playIn($('h-list'), step > 0 ? 'from-right' : 'from-left'); };
+// 카드 사용 기간을 보고 있으면 달 대신 카드 기간(지난·다음 출금분)을 옮긴다
+const histMove = (step) => {
+  if (hist.all || (hist.range && !hist.range.due)) return;
+  if (hist.range) { hist.range = cardRange(hist.range.due, step); renderHistory(); $('h-list').scrollTop = 0; }
+  else move(step);
+  playIn($('h-list'), step > 0 ? 'from-right' : 'from-left');
+};
 $('h-prev').onclick = () => histMove(-1);
 $('h-next').onclick = () => histMove(1);
 {

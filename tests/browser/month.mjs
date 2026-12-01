@@ -152,6 +152,20 @@ check('홈 합계(수입-지출)', num(await text('#sum-bal')), want.bal);
 const card = await ev(`cardInfo()`);
 check('카드 예정(11/1~11/30 카드 결제)', card.amount, 12000 + 5200 + 36000 + 1450 + 6500);
 check('카드 출금일', card.dateText, '12월 15일');
+// 카드 출금 예정을 누르면 그 사용 기간, 화살표로 지난·다음 출금분 기간으로 옮겨 간다
+const cardRows = (f, t) => ev(`items.filter(i=>i.type==='out'&&i.pay==='card'&&i.date>='${f}'&&i.date<='${t}').length`);
+const histNow = async () => [await text('#h-title'), await ev(`document.querySelectorAll('#h-list .item').length`)];
+await ev(`document.getElementById('card-info').click()`); await sleep(400);
+check('카드 예정 → 그 기간 카드 내역', await histNow(), ['12월 출금 · 11/1~11/30', await cardRows('2026-11-01', '2026-11-30')]);
+check('카드 기간에서도 화살표가 보임', await ev(`getComputedStyle(document.getElementById('h-prev')).visibility`), 'visible');
+await ev(`document.getElementById('h-prev').click()`); await sleep(300);
+check('‹ 지난 출금분 기간', await histNow(), ['11월 출금 · 10/1~10/31', await cardRows('2026-10-01', '2026-10-31')]);
+await ev(`document.getElementById('h-next').click(); document.getElementById('h-next').click()`); await sleep(300);
+check('› 다음 출금분 기간(해 넘김)', await text('#h-title'), '2027년 1월 출금 · 12/1~12/31');
+await shot('card-range');
+check('긴 기간 제목이 잘리지 않음', await ev(`(()=>{const t=document.getElementById('h-title');return t.scrollWidth<=t.clientWidth})()`), true);
+check('카드 기간을 옮겨도 보던 달은 그대로', await ev(`ym(cur)`), '2026-11');
+await ev(`document.getElementById('hdlg').close()`); await sleep(200);
 results.push(`INFO 홈 요약 줄: ${(await text('#summary')).replace(/\s+/g, ' ').trim()}`);
 // 달력: 날마다 합계가 목록과 같은지
 await ev(`document.querySelector('#list-mode button[data-lmode="cal"]').click()`); await sleep(500);
@@ -224,6 +238,12 @@ check('좁은 화면(320px)에서 옆으로 넘치는 요소 없음', overflow, 
 await shot('home-320');
 await ev(`document.getElementById('fab').click()`); await sleep(400);
 await shot('record-320');
+await ev(`document.getElementById('dlg').close()`);
+// 가장 긴 카드 기간 제목(해 넘김, 18일 시작)도 320px에서 넘치지 않고 화살표가 보이는지
+await ev(`settings.cardStart = 18; saveSettings(); render(); document.getElementById('card-info').click()`); await sleep(300);
+await ev(`document.getElementById('h-next').click()`); await sleep(300);
+await shot('card-range-320');
+check('320px 긴 카드 기간 제목', await ev(`(()=>{const w=document.documentElement.clientWidth,t=document.getElementById('h-title'),n=document.getElementById('h-next').getBoundingClientRect();return [t.textContent, t.scrollWidth<=t.clientWidth, n.right<=w]})()`), ['2027년 1월 출금 · 11/18~12/17', true, true]);
 
 results.push(`INFO 페이지 오류: ${errors.length ? errors.join(' | ') : '없음'}`);
 console.log(results.join('\n'));
